@@ -1,0 +1,23 @@
+﻿import { chromium } from '@playwright/test';
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const page=await browser.newPage({viewport:{width:1280,height:800}}); const errors=[];
+ page.on('pageerror',e=>errors.push(e.message)); page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+ const assert=(ok,msg)=>{if(!ok)throw Error(msg); console.log('PASS '+msg)};
+ const email=`phase0-${Date.now()}@example.com`, password='test-password-123';
+ await page.goto('http://localhost:3000');
+ await page.getByLabel('Email address').fill(email); await page.getByLabel('Password').fill(password); await page.getByRole('button',{name:'Create account'}).click();
+ await page.getByRole('heading',{name:'A little more clarity.'}).waitFor(); assert(true,'registration and automatic login');
+ await page.getByRole('button',{name:'Manage children'}).click(); await page.getByLabel('Display name').fill('Test Child'); await page.getByLabel('Age',{exact:true}).fill('12'); await page.getByRole('button',{name:'Add profile'}).click();
+ await page.getByRole('heading',{name:'Test Child'}).waitFor(); assert(true,'child created and displayed');
+ const checkbox=page.getByLabel('Screen time'); assert(!(await checkbox.isChecked()),'monitoring initially disabled'); await checkbox.click(); await page.waitForTimeout(1500); assert(await checkbox.isChecked(),'monitoring preference enabled');
+ await page.getByRole('button',{name:'Sign out'}).click(); await page.getByLabel('Email address').fill(email); await page.getByLabel('Password').fill(password); await page.getByRole('button',{name:/Sign in/}).click(); await page.getByRole('heading',{name:'A little more clarity.'}).waitFor(); await page.getByRole('button',{name:'Manage children'}).click(); assert(await page.getByLabel('Screen time').isChecked(),'login and persisted preference');
+ const login=await page.request.post('http://localhost:8000/auth/login',{data:{email,password}}); const {access_token}=await login.json(); const headers={Authorization:`Bearer ${access_token}`}; const children=await (await page.request.get('http://localhost:8000/children',{headers})).json(); const id=children[0].id;
+ const activity={category:'apps',minutes:30,occurred_at:'2026-01-01T12:00:00Z',source:'demo'};
+ assert((await page.request.post(`http://localhost:8000/children/${id}/activities`,{headers,data:activity})).status()===403,'disabled category rejects ingestion'); activity.category='screen_time'; assert((await page.request.post(`http://localhost:8000/children/${id}/activities`,{headers,data:activity})).status()===201,'enabled category accepts ingestion');
+ await page.getByRole('button',{name:/Activity/}).click(); await page.getByLabel('Choose a child').selectOption(String(id)); await page.getByText('DEMO',{exact:true}).waitFor(); assert(true,'activity shown with demo label');
+ await page.getByRole('button',{name:'Change language'}).click(); assert(await page.locator('.app').getAttribute('dir')==='rtl','Arabic RTL'); await page.getByRole('button',{name:'Change language'}).click(); assert(await page.locator('.app').getAttribute('dir')==='ltr','English LTR');
+ await page.getByRole('button',{name:'Toggle dark mode'}).click(); assert(await page.locator('.app').evaluate(e=>e.classList.contains('dark')),'dark mode'); await page.getByRole('button',{name:'Toggle dark mode'}).click(); assert(!(await page.locator('.app').evaluate(e=>e.classList.contains('dark'))),'light mode');
+ await page.setViewportSize({width:390,height:844}); assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile no horizontal overflow'); assert(await page.getByRole('button',{name:/Children/}).isVisible(),'mobile navigation visible');
+ assert(errors.length===0,'browser console and page errors: '+JSON.stringify(errors)); await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
