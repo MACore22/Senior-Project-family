@@ -21,20 +21,29 @@ import 'cloud/cloud_page.dart';
 void main() => runApp(const Firasah());
 
 class Firasah extends StatefulWidget {
-  const Firasah({super.key, this.localApi});
+  const Firasah({
+    super.key,
+    this.localApi,
+    this.onExit,
+    this.initialArabic = true,
+  });
   final LocalApi? localApi;
+  final Future<void> Function()? onExit;
+  final bool initialArabic;
   @override
   State<Firasah> createState() => _FirasahState();
 }
 
 class _FirasahState extends State<Firasah> {
-  bool arabic = true, dark = false;
+  late bool arabic;
+  bool dark = false;
   String? token;
   LocalApi? api;
   bool initializing = true;
   @override
   void initState() {
     super.initState();
+    arabic = widget.initialArabic;
     initialize();
   }
 
@@ -74,11 +83,26 @@ class _FirasahState extends State<Firasah> {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
-            child: Login(
-              api: api!,
-              arabic: arabic,
-              onLogin: (t) => setState(() => token = t),
-              onLanguage: () => setState(() => arabic = !arabic),
+            child: Column(
+              children: [
+                if (widget.onExit != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => widget.onExit!(),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: Text(
+                        tr('اختيار نوع الحساب', 'Choose account type'),
+                      ),
+                    ),
+                  ),
+                Login(
+                  api: api!,
+                  arabic: arabic,
+                  onLogin: (t) => setState(() => token = t),
+                  onLanguage: () => setState(() => arabic = !arabic),
+                ),
+              ],
             ),
           ),
         ),
@@ -94,7 +118,11 @@ class _FirasahState extends State<Firasah> {
     onLanguage: () => setState(() => arabic = !arabic),
     onLogout: () async {
       await api!.accounts.signOut();
-      if (mounted) setState(() => token = null);
+      if (widget.onExit != null) {
+        await widget.onExit!();
+      } else if (mounted) {
+        setState(() => token = null);
+      }
     },
   );
 }

@@ -20,9 +20,17 @@ import 'package:firasah_parent/cloud/cloud_page.dart';
 void main() => runApp(const ChildApp());
 
 class ChildApp extends StatefulWidget {
-  const ChildApp({super.key, this.directory, this.iterations = 210000});
+  const ChildApp({
+    super.key,
+    this.directory,
+    this.iterations = 210000,
+    this.onExit,
+    this.initialArabic = true,
+  });
   final String? directory;
   final int iterations;
+  final Future<void> Function()? onExit;
+  final bool initialArabic;
   @override
   State<ChildApp> createState() => _ChildAppState();
 }
@@ -34,7 +42,8 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
   ChildMonitoring? monitoring;
   OfflineAssistant? assistant;
   MonitoringStatus? monitoringStatus;
-  bool arabic = true, dark = false, loading = true, register = false;
+  late bool arabic;
+  bool dark = false, loading = true, register = false;
   int page = 0;
   String? error;
   final name = TextEditingController(),
@@ -46,6 +55,7 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    arabic = widget.initialArabic;
     WidgetsBinding.instance.addObserver(this);
     initialize();
   }
@@ -245,6 +255,17 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.onExit != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => widget.onExit!(),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: Text(
+                        tr('اختيار نوع الحساب', 'Choose account type'),
+                      ),
+                    ),
+                  ),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: TextButton(
@@ -566,7 +587,11 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
         leading: const Icon(Icons.logout),
         onTap: () async {
           await accounts!.signOut();
-          if (mounted) setState(() => user = null);
+          if (widget.onExit != null) {
+            await widget.onExit!();
+          } else if (mounted) {
+            setState(() => user = null);
+          }
         },
       ),
     ],
