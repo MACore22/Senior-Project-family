@@ -24,6 +24,40 @@ Future<void> waitFor(WidgetTester tester, Finder finder) async {
 void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
+  testWidgets('tablet rail follows the child dark theme', (tester) async {
+    await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('child-dark-rail-');
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ChildApp(directory: dir.path, iterations: 1000, initialArabic: false),
+      );
+      await waitFor(tester, find.text('Sign in'));
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'child@firasah.test',
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'Demo@123456');
+      await tester.tap(find.text('Sign in'));
+      await waitFor(tester, find.text('Hello Demo Child'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark mode'));
+      await tester.pumpAndSettle();
+      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      final theme = Theme.of(tester.element(find.byType(NavigationRail)));
+      expect(theme.brightness, Brightness.dark);
+      expect(rail.backgroundColor, theme.colorScheme.surface);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
   testWidgets(
     'child demo login, activity, settings and restored session offline',
     (tester) async {

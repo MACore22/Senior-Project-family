@@ -1,6 +1,8 @@
 import 'package:firasah_parent/data/sqlite_account_repository.dart';
 import 'package:firasah_parent/domain/account_repository.dart';
 
+import 'assistant_service.dart';
+
 class AssistantMessage {
   const AssistantMessage(this.text, this.isUser, this.time);
   final String text;
@@ -18,7 +20,10 @@ abstract class AIProvider {
   String respond(String text, {required bool arabic});
 }
 
-class LocalAssistantProvider implements AIProvider {
+class LocalAssistantProvider implements AIProvider, AssistantProvider {
+  @override
+  Future<String> reply(String text, {required bool arabic}) async =>
+      respond(text, arabic: arabic);
   @override
   String respond(String text, {required bool arabic}) {
     final t = text.toLowerCase();
@@ -76,18 +81,33 @@ class LocalAssistantProvider implements AIProvider {
   }
 }
 
-class OfflineAssistant {
-  OfflineAssistant._(this.accounts);
+abstract interface class AssistantRepository {
+  Future<int> create(String owner);
+  Future<List<AssistantConversation>> list(String owner);
+  Future<List<AssistantMessage>> messages(String owner, int id);
+  Future<void> send(String owner, int id, String text, {required bool arabic});
+  Future<void> delete(String owner, int id);
+  Future<void> clear(String owner);
+}
+
+class OfflineAssistant implements AssistantRepository {
+  OfflineAssistant._(this.accounts, this.service);
   final SqliteAccountRepository accounts;
-  final AIProvider provider = LocalAssistantProvider();
-  static Future<OfflineAssistant> open(SqliteAccountRepository accounts) async {
+  final AssistantService service;
+  static Future<OfflineAssistant> open(
+    SqliteAccountRepository accounts, {
+    AssistantService? service,
+  }) async {
     await accounts.db.execute(
       'CREATE TABLE IF NOT EXISTS assistant_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, created TEXT NOT NULL)',
     );
     await accounts.db.execute(
       'CREATE TABLE IF NOT EXISTS assistant_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation INTEGER NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE, text TEXT NOT NULL, is_user INTEGER NOT NULL, created TEXT NOT NULL)',
     );
-    return OfflineAssistant._(accounts);
+    return OfflineAssistant._(
+      accounts,
+      service ?? AssistantService(local: LocalAssistantProvider()),
+    );
   }
 
   Future<void> _check(String owner) async {
@@ -97,6 +117,7 @@ class OfflineAssistant {
     }
   }
 
+  @override
   Future<int> create(String owner) async {
     await _check(owner);
     return accounts.db.insert('assistant_conversations', {
@@ -105,6 +126,7 @@ class OfflineAssistant {
     });
   }
 
+  @override
   Future<List<AssistantConversation>> list(String owner) async {
     await _check(owner);
     final rows = await accounts.db.query(
@@ -135,6 +157,7 @@ class OfflineAssistant {
     if (rows.isEmpty) throw StateError('Conversation unavailable');
   }
 
+  @override
   Future<List<AssistantMessage>> messages(String owner, int id) async {
     await _checkConversation(owner, id);
     final rows = await accounts.db.query(
@@ -154,6 +177,7 @@ class OfflineAssistant {
         .toList();
   }
 
+  @override
   Future<void> send(
     String owner,
     int id,
@@ -165,6 +189,8 @@ class OfflineAssistant {
     if (input.isEmpty || input.length > 2000) {
       throw ArgumentError('Message must contain 1–2000 characters');
     }
+    final reply = await service.reply(input, arabic: arabic);
+    await _checkConversation(owner, id);
     final now = DateTime.now().toIso8601String();
     await accounts.db.transaction((tx) async {
       await tx.insert('assistant_messages', {
@@ -175,13 +201,14 @@ class OfflineAssistant {
       });
       await tx.insert('assistant_messages', {
         'conversation': id,
-        'text': provider.respond(input, arabic: arabic),
+        'text': reply,
         'is_user': 0,
         'created': now,
       });
     });
   }
 
+  @override
   Future<void> delete(String owner, int id) async {
     await _checkConversation(owner, id);
     await accounts.db.delete(
@@ -191,6 +218,7 @@ class OfflineAssistant {
     );
   }
 
+  @override
   Future<void> clear(String owner) async {
     await _check(owner);
     await accounts.db.delete(

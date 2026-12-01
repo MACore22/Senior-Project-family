@@ -163,6 +163,20 @@ class HisnResponsiveShell extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
+/// Constrain page content while allowing the scaffold and navigation full bleed.
+class HisnContentShell extends StatelessWidget {
+  const HisnContentShell({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 1120),
+      child: child,
+    ),
+  );
+}
+
 String hisnDuration(int minutes, bool arabic) {
   final hours = minutes ~/ 60;
   final rest = minutes % 60;

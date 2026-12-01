@@ -246,7 +246,10 @@ class _LoginState extends State<Login> {
       ),
       const SizedBox(height: 12),
       Text(
-        tr('وعيٌ يبدأ بالحوار', 'Understanding begins with conversation'),
+        tr(
+          'خلف كل طفل آمن، حماية واعية',
+          'Thoughtful protection for every child',
+        ),
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.titleMedium,
       ),
@@ -571,10 +574,19 @@ class _HomeState extends State<Home> {
         if ((MediaQuery.sizeOf(context).width >= 720 &&
             MediaQuery.sizeOf(context).height >= 520))
           NavigationRail(
-            selectedIndex: page == 5 ? 0 : page,
+            selectedIndex: page,
             onDestinationSelected: (i) => setState(() => page = i),
             labelType: NavigationRailLabelType.all,
             backgroundColor: Theme.of(context).colorScheme.surface,
+            indicatorColor: Theme.of(context).colorScheme.primaryContainer,
+            selectedIconTheme: IconThemeData(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            selectedLabelTextStyle: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Cairo',
+            ),
             destinations: [
               NavigationRailDestination(
                 icon: const Icon(Icons.dashboard_outlined),
@@ -596,334 +608,347 @@ class _HomeState extends State<Home> {
                 icon: const Icon(Icons.settings_outlined),
                 label: Text(tr('الإعدادات', 'Settings')),
               ),
+              NavigationRailDestination(
+                icon: const Icon(Icons.family_restroom_rounded),
+                label: Text(tr('الأطفال', 'Children')),
+              ),
             ],
           ),
         Expanded(
           child: SafeArea(
-            child: loading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    onRefresh: load,
-                    child: ListView(
-                      key: ValueKey<int>(page),
-                      padding: const EdgeInsets.all(20),
-                      children: [
-                        if (error != null)
-                          Text(
-                            error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+            child: HisnContentShell(
+              child: loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: load,
+                      child: ListView(
+                        key: ValueKey<int>(page),
+                        padding: const EdgeInsets.all(20),
+                        children: [
+                          if (error != null)
+                            Text(
+                              error!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
                             ),
-                          ),
-                        if (page == 0) ...[
-                          ParentHomeOverview(
-                            arabic: widget.arabic,
-                            children: children,
-                            summary: summary,
-                            alertCount: recentAlerts.length,
-                            onAdd: add,
-                            onAlerts: openUsageAlerts,
-                            onGuidance: () => setState(() => page = 3),
-                            onChild: (c) => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ChildPage(
-                                  api: widget.api,
-                                  token: widget.token,
-                                  child: c,
-                                  arabic: widget.arabic,
-                                  onChanged: load,
+                          if (page == 0) ...[
+                            ParentHomeOverview(
+                              arabic: widget.arabic,
+                              children: children,
+                              summary: summary,
+                              alertCount: recentAlerts.length,
+                              onAdd: add,
+                              onAlerts: openUsageAlerts,
+                              onGuidance: () => setState(() => page = 3),
+                              onChild: (c) => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ChildPage(
+                                    api: widget.api,
+                                    token: widget.token,
+                                    child: c,
+                                    arabic: widget.arabic,
+                                    onChanged: load,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ] else if (page == 5) ...[
-                          Text(
-                            tr('الأطفال', 'Children'),
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 12),
-                          for (final c in children)
+                          ] else if (page == 5) ...[
+                            Text(
+                              tr('الأطفال', 'Children'),
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 12),
+                            for (final c in children)
+                              Card(
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    child: Icon(
+                                      Icons.person_outline_rounded,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                    ),
+                                  ),
+                                  title: Text('${c['name']}'),
+                                  subtitle: Text(
+                                    tr(
+                                      '${c['age']} سنة · ملف تجريبي',
+                                      '${c['age']} years · demo profile',
+                                    ),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                  ),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ChildPage(
+                                        api: widget.api,
+                                        token: widget.token,
+                                        child: c,
+                                        arabic: widget.arabic,
+                                        onChanged: load,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: add,
+                              icon: const Icon(Icons.add_rounded),
+                              label: Text(tr('إضافة طفل', 'Add child')),
+                            ),
+                          ] else if (page == 1) ...[
+                            Text(
+                              tr('تحليلات النشاط', 'Activity analytics'),
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 12),
+                            if (summary != null)
+                              FamilyUsageOverview(
+                                summary: summary!,
+                                arabic: widget.arabic,
+                              )
+                            else
+                              Text(
+                                tr(
+                                  'لا تتوفر بيانات حالياً.',
+                                  'No data is available.',
+                                ),
+                              ),
+                            if (summary != null)
+                              UsageChangeCard(
+                                summary: summary!,
+                                arabic: widget.arabic,
+                                policy: policy,
+                              ),
+                            Text(
+                              tr('النشاط الأخير', 'Recent activity'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            if (children.every((c) => c['recent'] == null))
+                              Text(
+                                tr('لا توجد سجلات محلية.', 'No local records.'),
+                              )
+                            else
+                              ...children
+                                  .where((c) => c['recent'] != null)
+                                  .map(
+                                    (c) => ListTile(
+                                      title: Text(
+                                        '${c['name']} · ${c['recent']['category']}',
+                                      ),
+                                      subtitle: Text(
+                                        "DEMO · ${c['recent']['day']} · ${c['recent']['minutes']} ${tr('دقيقة', 'min')}",
+                                      ),
+                                    ),
+                                  ),
+                            Text(
+                              tr(
+                                'مؤشرات الاستخدام الأخيرة',
+                                'Recent usage indicators',
+                              ),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            if (recentAlerts.isEmpty)
+                              Text(
+                                tr(
+                                  'لا توجد مؤشرات محفوظة؛ تتطلب المقارنة بيانات مكتملة.',
+                                  'No stored indicators; comparison requires complete data.',
+                                ),
+                              )
+                            else
+                              ...recentAlerts.map(
+                                (a) => ListTile(
+                                  title: Text(
+                                    '${a['child_name']} · ${severityLabel(a['severity'] as String)}',
+                                  ),
+                                  subtitle: Text(
+                                    "${a['evaluation_day']} · DEMO · ${a['read'] == 0 ? tr('غير مقروء', 'Unread') : tr('مقروء', 'Read')}",
+                                  ),
+                                  onTap: openUsageAlerts,
+                                ),
+                              ),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () => setState(() => page = 2),
+                                  icon: const Icon(Icons.description_outlined),
+                                  label: Text(
+                                    tr('فتح التقارير', 'Open reports'),
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => setState(() => page = 3),
+                                  icon: const Icon(Icons.lightbulb_outline),
+                                  label: Text(
+                                    tr('فتح الإرشادات', 'Open guidance'),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: openUsageAlerts,
+                                  icon: const Icon(
+                                    Icons.notifications_outlined,
+                                  ),
+                                  label: Text(
+                                    tr('سجل المؤشرات', 'Indicator history'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (summary != null)
+                              FamilyUsageOverview(
+                                summary: summary!,
+                                arabic: widget.arabic,
+                              ),
+                          ] else if (page == 2) ...[
+                            if (widget.api is LocalApi)
+                              LocalReportView(
+                                api: widget.api as LocalApi,
+                                owner: widget.token,
+                                arabic: widget.arabic,
+                              )
+                            else
+                              Text(
+                                tr(
+                                  '??????? ?????? ??? ????.',
+                                  'Local report unavailable.',
+                                ),
+                              ),
+                          ] else if (page == 3) ...[
+                            Text(
+                              tr('إرشادات الأسرة', 'Family guidance'),
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 12),
                             Card(
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  child: Icon(
-                                    Icons.person_outline_rounded,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary,
-                                  ),
-                                ),
-                                title: Text('${c['name']}'),
-                                subtitle: Text(
-                                  tr(
-                                    '${c['age']} سنة · ملف تجريبي',
-                                    '${c['age']} years · demo profile',
-                                  ),
-                                ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                ),
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => ChildPage(
-                                      api: widget.api,
-                                      token: widget.token,
-                                      child: c,
-                                      arabic: widget.arabic,
-                                      onChanged: load,
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr(
+                                        'إرشادات دون اتصال',
+                                        'Offline guidance',
+                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
                                     ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      tr(
+                                        'هذه نصائح عامة وليست تشخيصاً أو تقييماً للطفل.',
+                                        'These are general suggestions, not a diagnosis or an assessment of a child.',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      tr(
+                                        '• اتفقوا معاً على فترات راحة تناسب روتين الأسرة.',
+                                        '• Agree on screen breaks that fit your family’s routine.',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      tr(
+                                        '• تحدثوا عن الأنشطة الرقمية باهتمام ومن دون أحكام.',
+                                        '• Talk about online activities with curiosity, without judgment.',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      tr(
+                                        '• البيانات المعروضة تجريبية وليست من جهاز طفل.',
+                                        '• The displayed activity is fictional, not from a child’s device.',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ] else ...[
+                            Text(
+                              tr('الإعدادات والخصوصية', 'Settings and privacy'),
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            SwitchListTile(
+                              title: Text(tr('الوضع الداكن', 'Dark mode')),
+                              value: widget.dark,
+                              onChanged: (_) => widget.onTheme(),
+                            ),
+                            ListTile(
+                              title: Text(tr('اللغة', 'Language')),
+                              subtitle: Text(
+                                widget.arabic ? 'العربية' : 'English',
+                              ),
+                              trailing: const Icon(Icons.translate),
+                              onTap: widget.onLanguage,
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.bar_chart_rounded),
+                              title: Text(tr('النشاط', 'Activity')),
+                              onTap: () => setState(() => page = 1),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.lightbulb_outline),
+                              title: Text(tr('الإرشادات', 'Guidance')),
+                              onTap: () => setState(() => page = 3),
+                            ),
+                            ListTile(
+                              title: Text(
+                                tr('الاتصال التجريبي', 'Connected development'),
+                              ),
+                              trailing: const Icon(Icons.cloud_outlined),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CloudPage(
+                                    role: 'parent',
+                                    arabic: widget.arabic,
                                   ),
                                 ),
                               ),
                             ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: add,
-                            icon: const Icon(Icons.add_rounded),
-                            label: Text(tr('إضافة طفل', 'Add child')),
-                          ),
-                        ] else if (page == 1) ...[
-                          Text(
-                            tr('تحليلات النشاط', 'Activity analytics'),
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          const SizedBox(height: 12),
-                          if (summary != null)
-                            FamilyUsageOverview(
-                              summary: summary!,
-                              arabic: widget.arabic,
-                            )
-                          else
+                            ListTile(
+                              title: Text(
+                                tr(
+                                  'حدود تغير الاستخدام',
+                                  'Usage change thresholds',
+                                ),
+                              ),
+                              subtitle: Text(
+                                tr(
+                                  'قواعد محلية قابلة للتعديل؛ ليست تقييماً للسلامة.',
+                                  'Editable local comparison rules; not a safety assessment.',
+                                ),
+                              ),
+                              trailing: const Icon(Icons.tune),
+                              onTap: editUsagePolicy,
+                            ),
+                            const SizedBox(height: 20),
                             Text(
                               tr(
-                                'لا تتوفر بيانات حالياً.',
-                                'No data is available.',
+                                'التطبيق لا يقرأ الرسائل أو كلمات المرور. لا يوجد جهاز مراقبة متصل تلقائياً.',
+                                'The app does not read messages or passwords. No monitoring device connects automatically.',
                               ),
                             ),
-                          if (summary != null)
-                            UsageChangeCard(
-                              summary: summary!,
-                              arabic: widget.arabic,
-                              policy: policy,
-                            ),
-                          Text(
-                            tr('النشاط الأخير', 'Recent activity'),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          if (children.every((c) => c['recent'] == null))
-                            Text(
-                              tr('لا توجد سجلات محلية.', 'No local records.'),
-                            )
-                          else
-                            ...children
-                                .where((c) => c['recent'] != null)
-                                .map(
-                                  (c) => ListTile(
-                                    title: Text(
-                                      '${c['name']} · ${c['recent']['category']}',
-                                    ),
-                                    subtitle: Text(
-                                      "DEMO · ${c['recent']['day']} · ${c['recent']['minutes']} ${tr('دقيقة', 'min')}",
-                                    ),
-                                  ),
-                                ),
-                          Text(
-                            tr(
-                              'مؤشرات الاستخدام الأخيرة',
-                              'Recent usage indicators',
-                            ),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          if (recentAlerts.isEmpty)
+                            const SizedBox(height: 24),
                             Text(
                               tr(
-                                'لا توجد مؤشرات محفوظة؛ تتطلب المقارنة بيانات مكتملة.',
-                                'No stored indicators; comparison requires complete data.',
-                              ),
-                            )
-                          else
-                            ...recentAlerts.map(
-                              (a) => ListTile(
-                                title: Text(
-                                  '${a['child_name']} · ${severityLabel(a['severity'] as String)}',
-                                ),
-                                subtitle: Text(
-                                  "${a['evaluation_day']} · DEMO · ${a['read'] == 0 ? tr('غير مقروء', 'Unread') : tr('مقروء', 'Read')}",
-                                ),
-                                onTap: openUsageAlerts,
+                                'ربط جهاز طفل حقيقي غير متاح. الاتصال التجريبي يستخدم بيانات خيالية فقط.',
+                                'Real child-device pairing is unavailable. Connected development uses fictional data only.',
                               ),
                             ),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: () => setState(() => page = 2),
-                                icon: const Icon(Icons.description_outlined),
-                                label: Text(tr('فتح التقارير', 'Open reports')),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => setState(() => page = 3),
-                                icon: const Icon(Icons.lightbulb_outline),
-                                label: Text(
-                                  tr('فتح الإرشادات', 'Open guidance'),
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: openUsageAlerts,
-                                icon: const Icon(Icons.notifications_outlined),
-                                label: Text(
-                                  tr('سجل المؤشرات', 'Indicator history'),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (summary != null)
-                            FamilyUsageOverview(
-                              summary: summary!,
-                              arabic: widget.arabic,
-                            ),
-                        ] else if (page == 2) ...[
-                          if (widget.api is LocalApi)
-                            LocalReportView(
-                              api: widget.api as LocalApi,
-                              owner: widget.token,
-                              arabic: widget.arabic,
-                            )
-                          else
-                            Text(
-                              tr(
-                                '??????? ?????? ??? ????.',
-                                'Local report unavailable.',
-                              ),
-                            ),
-                        ] else if (page == 3) ...[
-                          Text(
-                            tr('إرشادات الأسرة', 'Family guidance'),
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          const SizedBox(height: 12),
-                          Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    tr('إرشادات دون اتصال', 'Offline guidance'),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    tr(
-                                      'هذه نصائح عامة وليست تشخيصاً أو تقييماً للطفل.',
-                                      'These are general suggestions, not a diagnosis or an assessment of a child.',
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    tr(
-                                      '• اتفقوا معاً على فترات راحة تناسب روتين الأسرة.',
-                                      '• Agree on screen breaks that fit your family’s routine.',
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    tr(
-                                      '• تحدثوا عن الأنشطة الرقمية باهتمام ومن دون أحكام.',
-                                      '• Talk about online activities with curiosity, without judgment.',
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    tr(
-                                      '• البيانات المعروضة تجريبية وليست من جهاز طفل.',
-                                      '• The displayed activity is fictional, not from a child’s device.',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ] else ...[
-                          Text(
-                            tr('الإعدادات والخصوصية', 'Settings and privacy'),
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          SwitchListTile(
-                            title: Text(tr('الوضع الداكن', 'Dark mode')),
-                            value: widget.dark,
-                            onChanged: (_) => widget.onTheme(),
-                          ),
-                          ListTile(
-                            title: Text(tr('اللغة', 'Language')),
-                            subtitle: Text(
-                              widget.arabic ? 'العربية' : 'English',
-                            ),
-                            trailing: const Icon(Icons.translate),
-                            onTap: widget.onLanguage,
-                          ),
-                          ListTile(
-                            leading: const Icon(Icons.bar_chart_rounded),
-                            title: Text(tr('النشاط', 'Activity')),
-                            onTap: () => setState(() => page = 1),
-                          ),
-                          ListTile(
-                            leading: const Icon(Icons.lightbulb_outline),
-                            title: Text(tr('الإرشادات', 'Guidance')),
-                            onTap: () => setState(() => page = 3),
-                          ),
-                          ListTile(
-                            title: Text(
-                              tr('الاتصال التجريبي', 'Connected development'),
-                            ),
-                            trailing: const Icon(Icons.cloud_outlined),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => CloudPage(
-                                  role: 'parent',
-                                  arabic: widget.arabic,
-                                ),
-                              ),
-                            ),
-                          ),
-                          ListTile(
-                            title: Text(
-                              tr(
-                                'حدود تغير الاستخدام',
-                                'Usage change thresholds',
-                              ),
-                            ),
-                            subtitle: Text(
-                              tr(
-                                'قواعد محلية قابلة للتعديل؛ ليست تقييماً للسلامة.',
-                                'Editable local comparison rules; not a safety assessment.',
-                              ),
-                            ),
-                            trailing: const Icon(Icons.tune),
-                            onTap: editUsagePolicy,
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            tr(
-                              'التطبيق لا يقرأ الرسائل أو كلمات المرور. لا يوجد جهاز مراقبة متصل تلقائياً.',
-                              'The app does not read messages or passwords. No monitoring device connects automatically.',
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            tr(
-                              'ربط جهاز طفل حقيقي غير متاح. الاتصال التجريبي يستخدم بيانات خيالية فقط.',
-                              'Real child-device pairing is unavailable. Connected development uses fictional data only.',
-                            ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
       ],

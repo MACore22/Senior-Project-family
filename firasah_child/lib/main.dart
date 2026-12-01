@@ -239,13 +239,15 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
       textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
       child: HisnResponsiveShell(child: child!),
     ),
-    home: loading
-        ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-        : user == null
-        ? login()
-        : home(),
+    home: Builder(
+      builder: (viewContext) => loading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : user == null
+          ? login(viewContext)
+          : home(viewContext),
+    ),
   );
-  Widget login() => Scaffold(
+  Widget login(BuildContext context) => Scaffold(
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -279,6 +281,14 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
                   tr('حِصن', 'Hisn'),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineLarge,
+                ),
+                Text(
+                  tr(
+                    'خلف كل طفل آمن، حماية واعية',
+                    'Thoughtful protection for every child',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
                   tr(
@@ -369,7 +379,7 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
       ),
     ),
   );
-  Widget home() => Scaffold(
+  Widget home(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -402,6 +412,16 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
             selectedIndex: page,
             onDestinationSelected: (value) => setState(() => page = value),
             labelType: NavigationRailLabelType.all,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            indicatorColor: Theme.of(context).colorScheme.primaryContainer,
+            selectedIconTheme: IconThemeData(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            selectedLabelTextStyle: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Cairo',
+            ),
             destinations: [
               NavigationRailDestination(
                 icon: const Icon(Icons.home_outlined),
@@ -427,35 +447,37 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
           ),
         Expanded(
           child: SafeArea(
-            child: page == 4
-                ? Builder(builder: (context) => settings(context))
-                : page == 3
-                ? AssistantPage(
-                    assistant: assistant!,
-                    owner: user!.id,
-                    arabic: arabic,
-                  )
-                : page == 2
-                ? Builder(builder: (context) => wellbeing(context))
-                : page == 0
-                ? ChildHomeView(
-                    name: user!.displayName,
-                    owner: user!.id,
-                    arabic: arabic,
-                    usage: usage!,
-                    monitoring: monitoring!,
-                    onActivity: () => setState(() => page = 1),
-                    onAssistant: () => setState(() => page = 3),
-                    onWellbeing: () => setState(() => page = 2),
-                  )
-                : ChildActivityPage(
-                    repository: usage!,
-                    monitoring: monitoring!,
-                    owner: user!.id,
-                    arabic: arabic,
-                    status: monitoringLabel(),
-                    onPermissions: () => openUsageAccess(context),
-                  ),
+            child: HisnContentShell(
+              child: page == 4
+                  ? Builder(builder: (context) => settings(context))
+                  : page == 3
+                  ? AssistantPage(
+                      assistant: assistant!,
+                      owner: user!.id,
+                      arabic: arabic,
+                    )
+                  : page == 2
+                  ? Builder(builder: (context) => wellbeing(context))
+                  : page == 0
+                  ? ChildHomeView(
+                      name: user!.displayName,
+                      owner: user!.id,
+                      arabic: arabic,
+                      usage: usage!,
+                      monitoring: monitoring!,
+                      onActivity: () => setState(() => page = 1),
+                      onAssistant: () => setState(() => page = 3),
+                      onWellbeing: () => setState(() => page = 2),
+                    )
+                  : ChildActivityPage(
+                      repository: usage!,
+                      monitoring: monitoring!,
+                      owner: user!.id,
+                      arabic: arabic,
+                      status: monitoringLabel(),
+                      onPermissions: () => openUsageAccess(context),
+                    ),
+            ),
           ),
         ),
       ],
@@ -537,6 +559,29 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
         leading: const Icon(Icons.spa_outlined),
         title: Text(tr('صحتي الرقمية', 'Digital wellbeing')),
         onTap: () => setState(() => page = 2),
+      ),
+      ListTile(
+        leading: const Icon(Icons.smart_toy_outlined),
+        title: Text(tr('إعدادات المساعد', 'Assistant settings')),
+        subtitle: Text(tr('يعمل دون اتصال', 'Works offline')),
+        onTap: () => showDialog<void>(
+          context: contentContext,
+          builder: (context) => AlertDialog(
+            title: Text(tr('إعدادات المساعد', 'Assistant settings')),
+            content: Text(
+              tr(
+                'المساعد المحلي مفعّل. الاتصال بمزود خارجي غير متاح حتى تكتمل حماية الأطفال والموافقة المناسبة. لا تُرسل المحادثات إلى أي جهة.',
+                'The local assistant is active. External providers are unavailable until child safety and appropriate consent are in place. Conversations are not sent elsewhere.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(tr('حسناً', 'OK')),
+              ),
+            ],
+          ),
+        ),
       ),
       ListTile(
         title: Text(monitoringLabel()),

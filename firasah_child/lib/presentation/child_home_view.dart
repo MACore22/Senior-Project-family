@@ -29,6 +29,78 @@ class ChildHomeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final usageCard = AndroidUsageSummary(
+      repository: usage,
+      owner: owner,
+      arabic: arabic,
+      monitoring: monitoring,
+      compact: true,
+      onOpen: onActivity,
+    );
+    final shortcuts = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: onActivity,
+            borderRadius: BorderRadius.circular(20),
+            child: HisnStatCard(
+              label: tr('نشاطي', 'My activity'),
+              value: tr('شوف وقتك', 'Explore'),
+              caption: tr('عرض النشاط', 'View activity'),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: InkWell(
+            onTap: onAssistant,
+            borderRadius: BorderRadius.circular(20),
+            child: HisnStatCard(
+              label: tr('مساعدي', 'Assistant'),
+              value: tr('دردش معي', 'Chat'),
+              caption: tr('مساعد دون اتصال', 'Offline assistant'),
+              accent: true,
+            ),
+          ),
+        ),
+      ],
+    );
+    final guidance = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr('فكرة لطيفة اليوم', 'A little idea for today'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: scheme.onPrimaryContainer,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr(
+              'جرّب تأخذ استراحة قصيرة وتتحرك شوي.',
+              'Try a short break and move around.',
+            ),
+            style: TextStyle(color: scheme.onPrimaryContainer),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+              onPressed: onWellbeing,
+              child: Text(tr('أفكار أخرى', 'More ideas')),
+            ),
+          ),
+        ],
+      ),
+    );
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
       children: [
@@ -78,79 +150,35 @@ class ChildHomeView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        AndroidUsageSummary(
-          repository: usage,
-          owner: owner,
-          arabic: arabic,
-          monitoring: monitoring,
-          compact: true,
-          onOpen: onActivity,
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: onActivity,
-                borderRadius: BorderRadius.circular(20),
-                child: HisnStatCard(
-                  label: tr('نشاطي', 'My activity'),
-                  value: tr('شوف وقتك', 'Explore'),
-                  caption: tr('عرض النشاط', 'View activity'),
+        LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth >= 680
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          usageCard,
+                          const SizedBox(height: 12),
+                          guidance,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(child: shortcuts),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    usageCard,
+                    const SizedBox(height: 12),
+                    shortcuts,
+                    const SizedBox(height: 15),
+                    guidance,
+                  ],
                 ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: InkWell(
-                onTap: onAssistant,
-                borderRadius: BorderRadius.circular(20),
-                child: HisnStatCard(
-                  label: tr('مساعدي', 'Assistant'),
-                  value: tr('دردش معي', 'Chat'),
-                  caption: tr('مساعد دون اتصال', 'Offline assistant'),
-                  accent: true,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 15),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('فكرة لطيفة اليوم', 'A little idea for today'),
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr(
-                  'جرّب تأخذ استراحة قصيرة وتتحرك شوي.',
-                  'Try a short break and move around.',
-                ),
-                style: TextStyle(color: scheme.onPrimaryContainer),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.tonal(
-                  onPressed: onWellbeing,
-                  child: Text(tr('أفكار أخرى', 'More ideas')),
-                ),
-              ),
-            ],
-          ),
         ),
       ],
     );

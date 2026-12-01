@@ -71,8 +71,8 @@ class RoleSelection extends StatelessWidget {
                   ),
                   Text(
                     tr(
-                      'مساحة آمنة لعالمك الرقمي',
-                      'A safe space for your digital world',
+                      'خلف كل طفل آمن، حماية واعية',
+                      'Thoughtful protection for every child',
                     ),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge,

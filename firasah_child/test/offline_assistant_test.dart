@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:firasah_parent/data/sqlite_account_repository.dart';
 import 'package:firasah_parent/domain/account_repository.dart';
 import 'package:firasah_child/services/offline_assistant.dart';
+import 'package:firasah_child/services/assistant_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +37,18 @@ void main() {
       );
       final assistant = await OfflineAssistant.open(accounts);
       final conversation = await assistant.create(child.id);
+      final unavailable = await OfflineAssistant.open(
+        accounts,
+        service: AssistantService(
+          local: LocalAssistantProvider(),
+          config: const AssistantConfig(mode: AssistantMode.remote),
+        ),
+      );
+      await expectLater(
+        unavailable.send(child.id, conversation, 'private', arabic: false),
+        throwsStateError,
+      );
+      expect(await assistant.messages(child.id, conversation), isEmpty);
       await assistant.send(
         child.id,
         conversation,

@@ -86,8 +86,8 @@ void main() {
         );
         await tester.enterText(find.byType(TextField).at(1), 'Demo@123456');
         await tester.ensureVisible(find.text('Sign in'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign in'));
         await waitFor(
           tester,
           find.textContaining('Invalid parent credentials'),
@@ -99,8 +99,8 @@ void main() {
         );
         await tester.enterText(find.byType(TextField).at(1), 'Demo@123456');
         await tester.ensureVisible(find.text('Sign in'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign in'));
         await waitFor(tester, find.text('Amina'));
         expect(store.value, 'parent');
         await tester.pumpWidget(const SizedBox());
@@ -127,8 +127,8 @@ void main() {
         );
         await tester.enterText(find.byType(TextField).at(1), 'Demo@123456');
         await tester.ensureVisible(find.text('Sign in'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign in'));
         await waitFor(tester, find.text('Check your details and try again'));
         expect(find.text('Hello Demo Child'), findsNothing);
         await tester.enterText(
@@ -137,12 +137,14 @@ void main() {
         );
         await tester.enterText(find.byType(TextField).at(1), 'Demo@123456');
         await tester.ensureVisible(find.text('Sign in'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign in'));
         await waitFor(tester, find.text('Hello Demo Child'));
         expect(store.value, 'child');
         expect(find.text('Amina'), findsNothing);
         await tester.tap(find.text('Settings'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Sign out'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Sign out'));
         await waitFor(tester, find.text('أنا ولي أمر'));
