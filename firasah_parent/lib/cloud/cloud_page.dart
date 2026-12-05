@@ -9,6 +9,7 @@ import 'fixture_queue.dart';
 import 'fixture_sync.dart';
 import 'synthetic_background.dart';
 import 'connected_summary.dart';
+import 'guardian_panel.dart';
 
 class CloudPage extends StatefulWidget {
   const CloudPage({super.key, required this.role, required this.arabic});
@@ -563,6 +564,20 @@ class _CloudPageState extends State<CloudPage> {
                         child: Text(tr('إلغاء الربط', 'Revoke')),
                       ),
                     ),
+                  for (final r in relationships)
+                    GuardianPanel(
+                      key: ValueKey('guardian-${r['relationship_id']}'),
+                      arabic: widget.arabic,
+                      isParent: true,
+                      consentRequest: (method) async => await client.call(
+                        '/api/v1/real-monitoring/${r['relationship_id']}/consent',
+                        method: method,
+                      ) as Map<String, dynamic>,
+                      request: (method) async => await client.call(
+                        '/api/v1/guardian/${r['relationship_id']}${method == 'POST' ? '/requests' : ''}',
+                        method: method,
+                      ) as Map<String, dynamic>,
+                    ),
                   Text(
                     tr(
                       'الاستخدام المتزامن التجريبي',
@@ -625,6 +640,20 @@ class _CloudPageState extends State<CloudPage> {
                               }),
                         child: Text(tr('إيقاف المشاركة', 'Stop sharing')),
                       ),
+                    ),
+                  for (final r in relationships)
+                    GuardianPanel(
+                      key: ValueKey('guardian-${r['relationship_id']}'),
+                      arabic: widget.arabic,
+                      isParent: false,
+                      consentRequest: (method) async => await client.call(
+                        '/api/v1/real-monitoring/${r['relationship_id']}/consent',
+                        method: method,
+                      ) as Map<String, dynamic>,
+                      request: (method) async => await client.call(
+                        '/api/v1/guardian/${r['relationship_id']}',
+                        method: method,
+                      ) as Map<String, dynamic>,
                     ),
                   if (relationships.isNotEmpty && deviceId == null)
                     FilledButton(
