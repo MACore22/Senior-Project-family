@@ -130,6 +130,7 @@ class CloudClient {
     String method = 'GET',
     Object? body,
     String? token,
+    String? cloudToken,
   }) async {
     if (base == null) {
       throw const CloudFailure('Cloud connection is not configured.');
@@ -151,6 +152,9 @@ class CloudClient {
       }
       if (token != null) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      if (cloudToken != null) {
+        req.headers.set('x-cloud-authorization', 'Bearer $cloudToken');
       }
       if (body != null) req.write(jsonEncode(body));
       final response = await req.close().timeout(const Duration(seconds: 10));
@@ -212,12 +216,19 @@ class CloudClient {
     String path, {
     String method = 'GET',
     Object? body,
+    String? deviceCredential,
   }) async {
     if (access == null) {
       throw const CloudFailure('Please sign in to the development account.');
     }
     try {
-      return await _request(path, method: method, body: body, token: access);
+      return await _request(
+        path,
+        method: method,
+        body: body,
+        token: deviceCredential ?? access,
+        cloudToken: deviceCredential == null ? null : access,
+      );
     } on CloudFailure catch (e) {
       if (e.status != 401 || refresh == null) rethrow;
       final attemptedRefresh = refresh!;
@@ -257,7 +268,8 @@ class CloudClient {
                   path,
                   method: method,
                   body: body,
-                  token: access,
+                  token: deviceCredential ?? access,
+                  cloudToken: deviceCredential == null ? null : access,
                 );
               }
             } on FormatException {
@@ -271,12 +283,18 @@ class CloudClient {
         }
         rethrow;
       }
-      return _request(path, method: method, body: body, token: access);
+      return _request(
+        path,
+        method: method,
+        body: body,
+        token: deviceCredential ?? access,
+        cloudToken: deviceCredential == null ? null : access,
+      );
     }
   }
 
   Future<dynamic> deviceCall(String path, String credential, {Object? body}) =>
-      _request(path, method: 'POST', body: body, token: credential);
+      call(path, method: 'POST', body: body, deviceCredential: credential);
   Future<void> clear() async {
     await storage.delete(key: _key);
     access = null;
