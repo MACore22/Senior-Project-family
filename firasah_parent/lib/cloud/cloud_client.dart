@@ -22,6 +22,65 @@ Uri validateCloudBase(String value) {
   return uri;
 }
 
+const _previewDeploymentHost = String.fromEnvironment('HISN_PREVIEW_HOST');
+const _previousPreviewHost = String.fromEnvironment(
+  'HISN_PREVIOUS_PREVIEW_HOST',
+);
+
+bool newerCloudSession(
+  Map<String, dynamic> data, {
+  required String? userId,
+  required String? base,
+  required String attemptedRefresh,
+}) {
+  return userId != null &&
+      base != null &&
+      data['user_id'] == userId &&
+      data['base'] == base &&
+      data['access'] is String &&
+      (data['access'] as String).isNotEmpty &&
+      data['refresh'] is String &&
+      (data['refresh'] as String).isNotEmpty &&
+      data['refresh'] != attemptedRefresh;
+}
+
+String resolvePreviewBase(
+  String base, {
+  String previousHost = _previousPreviewHost,
+  String currentHost = _previewDeploymentHost,
+}) {
+  if (!kDebugMode || previousHost.isEmpty || currentHost.isEmpty) return base;
+  final old = validateCloudBase(base);
+  final hostPattern = RegExp(r'^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vercel\.app$');
+  if (old.scheme != 'https' ||
+      old.hasPort ||
+      old.host.toLowerCase() != previousHost.toLowerCase() ||
+      !hostPattern.hasMatch(previousHost.toLowerCase()) ||
+      !hostPattern.hasMatch(currentHost.toLowerCase()))
+    return base;
+  return Uri.https(currentHost).toString();
+}
+
+String? validatePreviewBypass(
+  String base,
+  String value, {
+  String allowedHost = _previewDeploymentHost,
+}) {
+  if (value.isEmpty) return null;
+  final uri = validateCloudBase(base);
+  if (!kDebugMode ||
+      uri.scheme != 'https' ||
+      !uri.host.toLowerCase().endsWith('.vercel.app') ||
+      allowedHost.isEmpty ||
+      uri.host.toLowerCase() != allowedHost.toLowerCase() ||
+      !RegExp(r'^[A-Za-z0-9_-]{1,256}$').hasMatch(value)) {
+    throw ArgumentError(
+      'Preview protection credentials require a debug Vercel HTTPS connection.',
+    );
+  }
+  return value;
+}
+
 class CloudFailure implements Exception {
   const CloudFailure(this.message, {this.status});
   final String message;
@@ -35,17 +94,25 @@ class CloudClient {
     : storage = storage ?? const FlutterSecureStorage();
   final String role;
   final FlutterSecureStorage storage;
-  String? access, refresh, base, userId;
+  String? access, refresh, base, userId, previewBypass;
   String get _key => 'synthetic_cloud_$role';
   Future<void> restore() async {
     final raw = await storage.read(key: _key);
     if (raw == null) return;
     final data = jsonDecode(raw) as Map<String, dynamic>;
     validateCloudBase(data['base'] as String);
-    base = data['base'] as String;
+    final storedBase = data['base'] as String;
+    base = (data['preview_bypass'] as String? ?? '').isEmpty
+        ? storedBase
+        : resolvePreviewBase(storedBase);
+    previewBypass = validatePreviewBypass(
+      base!,
+      data['preview_bypass'] as String? ?? '',
+    );
     access = data['access'] as String;
     refresh = data['refresh'] as String;
     userId = data['user_id'] as String;
+    if (base != storedBase) await _save();
   }
 
   Future<void> _save() => storage.write(
@@ -55,6 +122,7 @@ class CloudClient {
       'access': access,
       'refresh': refresh,
       'user_id': userId,
+      'preview_bypass': previewBypass,
     }),
   );
   Future<dynamic> _request(
@@ -75,6 +143,12 @@ class CloudClient {
           .timeout(const Duration(seconds: 10));
       req.followRedirects = false;
       req.headers.contentType = ContentType.json;
+      if (previewBypass != null) {
+        req.headers.set(
+          'x-vercel-protection-bypass',
+          validatePreviewBypass(base!, previewBypass!)!,
+        );
+      }
       if (token != null) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
@@ -105,8 +179,10 @@ class CloudClient {
     String email,
     String password, {
     bool register = false,
+    String previewProtection = '',
   }) async {
     validateCloudBase(url);
+    previewBypass = validatePreviewBypass(url, previewProtection.trim());
     base = url;
     final body = {'email': email.trim(), 'password': password, 'role': role};
     if (register) {
@@ -144,20 +220,53 @@ class CloudClient {
       return await _request(path, method: method, body: body, token: access);
     } on CloudFailure catch (e) {
       if (e.status != 401 || refresh == null) rethrow;
+      final attemptedRefresh = refresh!;
       try {
         final result = await _request(
           '/api/v1/auth/refresh',
           method: 'POST',
-          body: {'refresh_token': refresh},
+          body: {'refresh_token': attemptedRefresh},
         ) as Map<String, dynamic>;
         access = result['access_token'] as String;
         refresh = result['refresh_token'] as String;
         await _save();
       } on CloudFailure catch (failure) {
         if (failure.status == 401) {
-          await clear();
+          // Another isolate can rotate and save the session concurrently.
+          // A rejected old refresh must not erase that newer session.
+          for (final delay in [0, 100, 250, 500]) {
+            if (delay > 0)
+              await Future<void>.delayed(Duration(milliseconds: delay));
+            final raw = await storage.read(key: _key);
+            if (raw == null) break;
+            try {
+              final data = jsonDecode(raw) as Map<String, dynamic>;
+              if (newerCloudSession(
+                data,
+                userId: userId,
+                base: base,
+                attemptedRefresh: attemptedRefresh,
+              )) {
+                previewBypass = validatePreviewBypass(
+                  base!,
+                  data['preview_bypass'] as String? ?? '',
+                );
+                access = data['access'] as String;
+                refresh = data['refresh'] as String;
+                return _request(
+                  path,
+                  method: method,
+                  body: body,
+                  token: access,
+                );
+              }
+            } on FormatException {
+              break;
+            }
+          }
           throw const CloudFailure(
-            'Session revoked or expired. Sign in again.',
+            'Session revoked or expired. Sign out and sign in again.',
+            status: 401,
           );
         }
         rethrow;
@@ -173,6 +282,7 @@ class CloudClient {
     access = null;
     refresh = null;
     userId = null;
+    previewBypass = null;
   }
 
   Future<void> logout() async {

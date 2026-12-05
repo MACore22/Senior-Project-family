@@ -25,7 +25,7 @@ Future<int> syncPendingFixtures(
       await queue.acknowledged(owner, device, batch);
       completed++;
     } on CloudFailure catch (error) {
-      if (error.status == 401 || error.status == 403) {
+      if (error.status == 403) {
         await queue.discardPending(owner, device);
       } else {
         await queue.failed(owner, device, batch, item['attempts'] as int);

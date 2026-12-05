@@ -54,7 +54,18 @@ void main() {
           queue,
           'child',
           'device',
+          (_) async => throw const CloudFailure('expired', status: 401),
+        ),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(await queue.pending('child', 'device'), hasLength(1));
+      await expectLater(
+        syncPendingFixtures(
+          queue,
+          'child',
+          'device',
           (_) async => throw const CloudFailure('revoked', status: 403),
+          ignoreBackoff: true,
         ),
         throwsA(isA<CloudFailure>()),
       );

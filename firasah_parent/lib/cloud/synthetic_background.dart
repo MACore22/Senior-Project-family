@@ -110,11 +110,17 @@ Future<bool> runSyntheticBackground() async {
     }
     return true;
   } on CloudFailure catch (e) {
-    if (e.status == 401 || e.status == 403 || client.userId == null) {
+    if (e.status == 403) {
       if (ownerId != null && deviceId != null) {
         await queue?.discardPending(ownerId, deviceId);
         await client.clearDeviceFor(ownerId);
       }
+      await cancelSyntheticSync();
+      return true;
+    }
+    if (e.status == 401 || client.userId == null) {
+      // Authentication can expire while offline; preserve the queue so the
+      // child can reauthenticate or renew explicitly in the foreground.
       await cancelSyntheticSync();
       return true;
     }

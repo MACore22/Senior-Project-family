@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 
 import 'cloud_client.dart';
 import 'fixture_queue.dart';
@@ -23,6 +24,7 @@ class _CloudPageState extends State<CloudPage> {
   final url = TextEditingController(text: 'http://10.0.2.2:8000');
   final email = TextEditingController();
   final password = TextEditingController();
+  final previewProtection = TextEditingController();
   final code = TextEditingController();
   bool loading = true, busy = false;
   bool fixtureEnabled = false;
@@ -51,6 +53,7 @@ class _CloudPageState extends State<CloudPage> {
     url.dispose();
     email.dispose();
     password.dispose();
+    previewProtection.dispose();
     code.dispose();
     queue?.db.close();
     super.dispose();
@@ -158,8 +161,15 @@ class _CloudPageState extends State<CloudPage> {
   }
 
   Future<void> signIn(bool register) async {
-    await client.login(url.text, email.text, password.text, register: register);
+    await client.login(
+      url.text,
+      email.text,
+      password.text,
+      register: register,
+      previewProtection: previewProtection.text,
+    );
     password.clear();
+    previewProtection.clear();
     await restoreDevice();
     await restoreInvitation();
     await refreshView();
@@ -315,7 +325,10 @@ class _CloudPageState extends State<CloudPage> {
     await processPending();
   }
 
-  Future<void> processPending({bool manual = false}) async {
+  Future<void> processPending({
+    bool manual = false,
+    bool renewed = false,
+  }) async {
     if (deviceId == null ||
         deviceCredential == null ||
         client.userId == null ||
@@ -353,7 +366,34 @@ class _CloudPageState extends State<CloudPage> {
         );
       }
     } on CloudFailure catch (e) {
-      if (e.status == 401 || e.status == 403) {
+      if (e.status == 401 &&
+          !renewed &&
+          fixtureEnabled &&
+          !serverDisablePending) {
+        final result = await client.call(
+          '/api/v1/devices/$device/renew',
+          method: 'POST',
+        ) as Map<String, dynamic>;
+        if (result['synthetic'] != true ||
+            result['device_id'] != device ||
+            result['credential'] is! String) {
+          throw const CloudFailure('Invalid device renewal response.');
+        }
+        deviceCredential = result['credential'] as String;
+        await client.writeDevice(
+          jsonEncode({
+            'id': deviceId,
+            'credential': deviceCredential,
+            'last_sync': lastSync,
+            'consent': fixtureEnabled,
+            'relationship_id': deviceRelationshipId,
+          }),
+        );
+        await processPending(manual: true, renewed: true);
+        await scheduleSyntheticSync();
+        return;
+      }
+      if (e.status == 403) {
         await client.clearDevice();
         await cancelSyntheticSync();
         deviceId = null;
@@ -401,6 +441,19 @@ class _CloudPageState extends State<CloudPage> {
                     ),
                   ),
                 ),
+                if (kDebugMode)
+                  TextField(
+                    controller: previewProtection,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: tr(
+                        'رمز حماية المعاينة (اختياري)',
+                        'Preview protection token (optional)',
+                      ),
+                    ),
+                  ),
                 TextField(
                   controller: email,
                   decoration: const InputDecoration(
