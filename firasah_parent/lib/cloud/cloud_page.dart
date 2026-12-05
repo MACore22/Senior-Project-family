@@ -12,6 +12,7 @@ import 'connected_summary.dart';
 import 'guardian_panel.dart';
 import 'remove_test_device_button.dart';
 import 'delete_cloud_account_button.dart';
+import 'synthetic_analysis_card.dart';
 
 class CloudPage extends StatefulWidget {
   const CloudPage({super.key, required this.role, required this.arabic});
@@ -668,6 +669,15 @@ class _CloudPageState extends State<CloudPage> {
                             request: (method) async => await client.call(
                               '/api/v1/guardian/${r['relationship_id']}${method == 'POST' ? '/requests' : ''}',
                               method: method,
+                            ) as Map<String, dynamic>,
+                          ),
+                        for (final r in relationships)
+                          SyntheticAnalysisCard(
+                            key: ValueKey('analysis-${r['relationship_id']}'),
+                            arabic: widget.arabic,
+                            childLabel: r['child_email'] as String?,
+                            load: () async => await client.call(
+                              '/api/v1/family/children/${r['relationship_id']}/analysis',
                             ) as Map<String, dynamic>,
                           ),
                         Text(
