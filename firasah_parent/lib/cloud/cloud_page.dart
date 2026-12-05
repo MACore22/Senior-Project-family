@@ -10,6 +10,7 @@ import 'fixture_sync.dart';
 import 'synthetic_background.dart';
 import 'connected_summary.dart';
 import 'guardian_panel.dart';
+import 'remove_test_device_button.dart';
 
 class CloudPage extends StatefulWidget {
   const CloudPage({super.key, required this.role, required this.arabic});
@@ -309,6 +310,40 @@ class _CloudPageState extends State<CloudPage> {
         'relationship_id': deviceRelationshipId,
       }),
     );
+  }
+
+  Future<void> removeTestDevice() async {
+    final id = deviceId!;
+    final owner = client.userId!;
+    // Stop local collection before the network request. If offline, retain a
+    // pending disable so synchronization cannot silently resume.
+    await cancelSyntheticSync();
+    await queue?.discardPending(owner, id);
+    fixtureEnabled = false;
+    serverDisablePending = true;
+    await client.writeDevice(
+      jsonEncode({
+        'id': id,
+        'credential': deviceCredential,
+        'last_sync': lastSync,
+        'consent': false,
+        'pending_disable': true,
+        'relationship_id': deviceRelationshipId,
+      }),
+    );
+    await client.call('/api/v1/devices/$id', method: 'DELETE');
+    await queue?.clearDevice(owner, id);
+    await client.clearDevice();
+    deviceId = null;
+    deviceCredential = null;
+    deviceRelationshipId = null;
+    lastSync = null;
+    serverDisablePending = false;
+    message = tr(
+      'تمت إزالة الجهاز والبيانات التجريبية.',
+      'Test device and fictional data removed.',
+    );
+    await refreshView();
   }
 
   Future<void> syncFixture(String batch) async {
@@ -663,6 +698,11 @@ class _CloudPageState extends State<CloudPage> {
                       ),
                     ),
                   if (deviceId != null) ...[
+                    RemoveTestDeviceButton(
+                      arabic: widget.arabic,
+                      enabled: !busy,
+                      onRemove: () => action(removeTestDevice),
+                    ),
                     if (serverDisablePending)
                       Text(
                         tr(

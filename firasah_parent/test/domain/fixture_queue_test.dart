@@ -90,6 +90,9 @@ void main() {
       await queue.acknowledged('child', 'device', 'synthetic-batch-1');
       await queue.failed('child', 'device', 'synthetic-batch-1', 0);
       expect(await queue.pending('child', 'device'), isEmpty);
+      await queue.clearDevice('child', 'device');
+      expect(await queue.counts('child', 'device'), isEmpty);
+      expect(await queue.counts('other', 'device'), isNotEmpty);
       await db.close();
       await dir.delete(recursive: true);
     },

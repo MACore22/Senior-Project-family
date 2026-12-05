@@ -88,4 +88,12 @@ class FixtureQueue {
         whereArgs: [owner, device],
       )
       .then((_) {});
+
+  Future<void> clearDevice(String owner, String device) => db
+      .delete(
+        'queue',
+        where: 'owner = ? AND device = ?',
+        whereArgs: [owner, device],
+      )
+      .then((_) {});
 }
