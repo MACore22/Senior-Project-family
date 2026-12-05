@@ -19,6 +19,16 @@ class _SyntheticAnalysisCardState extends State<SyntheticAnalysisCard> {
   Map<String, dynamic>? result;
   bool busy = false, failed = false;
   String tr(String ar, String en) => widget.arabic ? ar : en;
+  String? modelNumber(String key, int places) {
+    final model = result?['model'];
+    if (model is! Map || model[key] is! num) return null;
+    return (model[key] as num).toStringAsFixed(places);
+  }
+
+  String? modelLabel() {
+    final model = result?['model'];
+    return model is Map ? model['risk'] as String? : null;
+  }
 
   Future<void> analyze() async {
     setState(() {
@@ -54,6 +64,14 @@ class _SyntheticAnalysisCardState extends State<SyntheticAnalysisCard> {
           if (failed)
             Text(tr('التحليل غير متاح حالياً.', 'Analysis is unavailable.')),
           if (result?['status'] == 'ready') ...[
+            if (modelNumber('baseline_minutes', 1) != null)
+              Text(
+                '${tr('المعدل المرجعي', 'Baseline')}: ${modelNumber('baseline_minutes', 1)} ${tr('دقيقة يومياً', 'min/day')}',
+              ),
+            if (modelNumber('observed_minutes', 1) != null)
+              Text(
+                '${tr('الوقت الملحوظ', 'Observed')}: ${modelNumber('observed_minutes', 1)} ${tr('دقيقة', 'min')}',
+              ),
             Text(
               result?['weekly_change_percent'] == null
                   ? tr(
@@ -64,6 +82,20 @@ class _SyntheticAnalysisCardState extends State<SyntheticAnalysisCard> {
             ),
             Text(
               '${tr('مؤشر الاستخدام', 'Usage indicator')}: ${result!['indicator']}',
+            ),
+            if (result?['rule_indicator'] is String)
+              Text('${tr('القاعدة', 'Rule')}: ${result!['rule_indicator']}'),
+            if (modelLabel() != null)
+              Text('${tr('النموذج', 'Model')}: ${modelLabel()}'),
+            if (modelNumber('anomaly_score', 3) != null)
+              Text(
+                '${tr('درجة الاختلاف الإحصائي', 'Statistical anomaly score')}: ${modelNumber('anomaly_score', 3)}',
+              ),
+            Text(
+              tr(
+                'يعتمد المؤشر على تغير الوقت والنموذج الإحصائي، ولا يقيس المحتوى.',
+                'The indicator combines time changes and a statistical model; it does not inspect content.',
+              ),
             ),
             Text(
               tr(

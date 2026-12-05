@@ -388,6 +388,23 @@ class _CloudPageState extends State<CloudPage> {
     await processPending();
   }
 
+  Future<void> queueFictionalHistory() async {
+    if (!fixtureEnabled ||
+        deviceId == null ||
+        client.userId == null ||
+        queue == null) {
+      throw const CloudFailure(
+        'Enable fictional totals and register a test device first.',
+      );
+    }
+    await queue!.enqueueHistory(client.userId!, deviceId!);
+    await scheduleSyntheticSync(immediate: true);
+    message = tr(
+      'تم وضع ٦٠ يوماً خيالياً في قائمة المزامنة.',
+      'Queued 60 fictional days for synchronization.',
+    );
+  }
+
   Future<void> processPending({
     bool manual = false,
     bool renewed = false,
@@ -839,6 +856,17 @@ class _CloudPageState extends State<CloudPage> {
                                   ),
                             child: Text(
                               tr('مزامنة العينة 42', 'Sync fixture 42'),
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: busy || !fixtureEnabled
+                                ? null
+                                : () => action(queueFictionalHistory),
+                            child: Text(
+                              tr(
+                                'إضافة ٦٠ يوماً خيالياً للمزامنة',
+                                'Queue 60 fictional days',
+                              ),
                             ),
                           ),
                           OutlinedButton(

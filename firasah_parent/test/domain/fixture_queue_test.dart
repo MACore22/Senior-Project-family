@@ -10,6 +10,23 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
+  test('sixty-day fictional history queues idempotently and remains account-scoped', () async {
+    final dir = await Directory.systemTemp.createTemp('fictional-history-');
+    final db = await openDatabase(
+      '${dir.path}/queue.db',
+      version: 1,
+      onCreate: (db, _) => db.execute(
+        'CREATE TABLE queue (owner TEXT NOT NULL, device TEXT NOT NULL, batch TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL, PRIMARY KEY(owner,device,batch))',
+      ),
+    );
+    final queue = FixtureQueue(db);
+    await queue.enqueueHistory('child', 'device');
+    await queue.enqueueHistory('child', 'device');
+    expect(await queue.pending('child', 'device'), hasLength(60));
+    expect(await queue.pending('other', 'device'), isEmpty);
+    await db.close();
+    await dir.delete(recursive: true);
+  });
   test('closing a worker queue does not close the foreground queue', () async {
     final directory = await Directory.systemTemp.createTemp(
       'independent-queues-',
@@ -40,6 +57,19 @@ void main() {
       expect(await queue.pending('child', 'device'), hasLength(1));
       expect(await queue.pending('child', 'other'), isEmpty);
       expect(() => FixtureQueue.fixture('real-activity'), throwsArgumentError);
+      expect(FixtureQueue.fixture('synthetic-history-v1-00'), {
+        'batch_id': 'synthetic-history-v1-00',
+        'day': '2020-02-01',
+        'minutes': 60,
+      });
+      expect(FixtureQueue.fixture('synthetic-history-v1-59')['minutes'], 360);
+      expect(FixtureQueue.fixture('synthetic-history-v1-28')['day'], '2020-02-29');
+      expect(FixtureQueue.fixture('synthetic-history-v1-29')['day'], '2020-03-01');
+      expect(FixtureQueue.fixture('synthetic-history-v1-40')['minutes'], 95);
+      expect(
+        () => FixtureQueue.fixture('synthetic-history-v1-60'),
+        throwsArgumentError,
+      );
       final sent = <String>[];
       await syncPendingFixtures(queue, 'child', 'device', (payload) async {
         sent.add(payload['batch_id'] as String);

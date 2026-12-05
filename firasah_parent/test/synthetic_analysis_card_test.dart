@@ -17,6 +17,13 @@ void main() {
               'status': 'ready',
               'weekly_change_percent': 35.0,
               'indicator': 'medium',
+              'rule_indicator': 'low',
+              'model': {
+                'baseline_minutes': 60.0,
+                'observed_minutes': 120.0,
+                'anomaly_score': 0.1234,
+                'risk': 'high',
+              },
             },
           ),
         ),
@@ -26,6 +33,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('35.0%'), findsOneWidget);
     expect(find.textContaining('not proof of harm'), findsOneWidget);
+    expect(find.textContaining('Baseline: 60.0'), findsOneWidget);
+    expect(find.textContaining('Observed: 120.0'), findsOneWidget);
+    expect(find.textContaining('0.123'), findsOneWidget);
+    expect(find.textContaining('Rule: low'), findsOneWidget);
+    expect(find.textContaining('Model: high'), findsOneWidget);
   });
   testWidgets('insufficient history is not presented as an assessment', (
     tester,

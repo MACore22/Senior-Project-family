@@ -26,6 +26,23 @@ class FixtureQueue {
     if (batch == 'synthetic-batch-2') {
       return {'batch_id': batch, 'day': '2020-01-02', 'minutes': 84};
     }
+    final match = RegExp(r'^synthetic-history-v1-(\d{2})$').firstMatch(batch);
+    if (match != null) {
+      final index = int.parse(match.group(1)!);
+      if (index < 60) {
+        final day = DateTime.utc(2020, 2, 1).add(Duration(days: index));
+        final minutes = index < 40
+            ? 60 + (index % 7) * 5
+            : index < 59
+            ? 95 + (index - 40) * 3
+            : 360;
+        return {
+          'batch_id': batch,
+          'day': day.toIso8601String().substring(0, 10),
+          'minutes': minutes,
+        };
+      }
+    }
     throw ArgumentError('Only fixed fictional fixtures are allowed');
   }
 
@@ -39,6 +56,23 @@ class FixtureQueue {
       'attempts': 0,
       'next_at': 0,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<void> enqueueHistory(String owner, String device) async {
+    final transaction = db.batch();
+    for (var index = 0; index < 60; index++) {
+      final batch = 'synthetic-history-v1-${index.toString().padLeft(2, '0')}';
+      fixture(batch);
+      transaction.insert('queue', {
+        'owner': owner,
+        'device': device,
+        'batch': batch,
+        'status': 'pending',
+        'attempts': 0,
+        'next_at': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await transaction.commit(noResult: true);
   }
 
   Future<List<Map<String, Object?>>> pending(String owner, String device) =>
