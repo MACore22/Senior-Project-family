@@ -77,6 +77,10 @@ void main() {
         );
         await waitFor(tester, find.text('About usage access'));
         await waitFor(tester, find.text('Monitoring is not active'));
+        expect(
+          find.textContaining('Real app activity is not uploaded'),
+          findsOneWidget,
+        );
         expect(queries, 0);
         expect(settingsOpened, 0);
         await tester.ensureVisible(find.byType(CheckboxListTile).first);

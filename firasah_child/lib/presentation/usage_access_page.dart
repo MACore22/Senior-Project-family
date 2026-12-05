@@ -179,6 +179,13 @@ class _UsageAccessPageState extends State<UsageAccessPage>
             const SizedBox(height: 8),
             Text(
               tr(
+                'يُستخدم نشاط التطبيقات لعرض ملخصك على هذا الجهاز. لا يُرفع نشاط التطبيقات الحقيقي ولا يُشارك مع ولي الأمر. يمكنك إيقاف الجمع وحذف البيانات المحفوظة من هذه الصفحة.',
+                'Your app activity is used for your overview on this device. Real app activity is not uploaded or shared with a parent. You can stop collection and delete saved activity on this page.',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr(
                 'لا تُقرأ الرسائل أو محتويات التطبيقات أو لوحة المفاتيح، ولا يوجد تسجيل للشاشة أو جمع في الخلفية. قد تتداخل مدد التطبيقات ولا تعادل وقت الشاشة بدقة.',
                 'Messages, app content and keyboard activity are not read. There is no screen recording or background collection. App durations may overlap and are not an exact screen-time total.',
               ),
