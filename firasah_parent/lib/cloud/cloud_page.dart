@@ -11,6 +11,7 @@ import 'synthetic_background.dart';
 import 'connected_summary.dart';
 import 'guardian_panel.dart';
 import 'remove_test_device_button.dart';
+import 'delete_cloud_account_button.dart';
 
 class CloudPage extends StatefulWidget {
   const CloudPage({super.key, required this.role, required this.arabic});
@@ -47,7 +48,7 @@ class _CloudPageState extends State<CloudPage> {
   @override
   void initState() {
     super.initState();
-    initialize();
+    if (!hisnPublicBeta) initialize();
   }
 
   @override
@@ -346,6 +347,31 @@ class _CloudPageState extends State<CloudPage> {
     await refreshView();
   }
 
+  Future<void> deleteCloudAccount(String password) async {
+    await client.call(
+      '/api/v1/auth/account',
+      method: 'DELETE',
+      body: {'password': password},
+    );
+    if (widget.role == 'child') {
+      await cancelSyntheticSync();
+      if (client.userId != null && deviceId != null) {
+        await queue?.clearDevice(client.userId!, deviceId!);
+      }
+    }
+    await client.clearDevice();
+    await client.clearInvitation();
+    await client.clear();
+    relationships = [];
+    usage = [];
+    deviceId = null;
+    deviceCredential = null;
+    message = tr(
+      'تم حذف الحساب التجريبي من الخادم.',
+      'Test cloud account deleted.',
+    );
+  }
+
   Future<void> syncFixture(String batch) async {
     if (deviceId == null || deviceCredential == null) {
       throw const CloudFailure('Register a test device first.');
@@ -446,338 +472,387 @@ class _CloudPageState extends State<CloudPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('اتصال تجريبي', 'Connected development'))),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(
+  Widget build(BuildContext context) => hisnPublicBeta
+      ? Scaffold(
+          appBar: AppBar(
+            title: Text(tr('الاتصال السحابي', 'Cloud connection')),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
                 tr(
-                  'بيانات تجريبية فقط. لا تُرسل بيانات أندرويد أو المحادثات. هذا ليس تحققاً من الولاية.',
-                  'FICTIONAL TEST DATA ONLY. Android activity and conversations are never uploaded. This is not guardian verification.',
+                  'الميزات السحابية غير متاحة في هذه النسخة التجريبية.',
+                  'Cloud features are unavailable in this beta.',
                 ),
-                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 12),
-              if (message != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(message!),
-                ),
-              if (busy) const LinearProgressIndicator(),
-              if (client.access == null) ...[
-                TextField(
-                  controller: url,
-                  decoration: InputDecoration(
-                    labelText: tr(
-                      'عنوان الخادم التجريبي',
-                      'Development backend URL',
-                    ),
-                  ),
-                ),
-                if (kDebugMode)
-                  TextField(
-                    controller: previewProtection,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                      labelText: tr(
-                        'رمز حماية المعاينة (اختياري)',
-                        'Preview protection token (optional)',
-                      ),
-                    ),
-                  ),
-                TextField(
-                  controller: email,
-                  decoration: const InputDecoration(
-                    labelText: 'example.com email',
-                  ),
-                ),
-                TextField(
-                  controller: password,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: tr('كلمة المرور', 'Password'),
-                  ),
-                ),
-                Wrap(
-                  spacing: 8,
+            ),
+          ),
+        )
+      : Scaffold(
+          appBar: AppBar(
+            title: Text(tr('اتصال تجريبي', 'Connected development')),
+          ),
+          body: loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.all(20),
                   children: [
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () => action(() => signIn(false)),
-                      child: Text(
-                        tr('دخول سحابي تجريبي', 'Development sign in'),
-                      ),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy ? null : () => action(() => signIn(true)),
-                      child: Text(
-                        tr('إنشاء حساب تجريبي', 'Create test account'),
-                      ),
-                    ),
-                  ],
-                ),
-                Text(
-                  tr(
-                    'الاتصال غير المشفر مسموح لمحاكي أندرويد في نسخة التطوير فقط.',
-                    'Cleartext is allowed only for the Android emulator host in debug builds.',
-                  ),
-                ),
-              ] else ...[
-                Text(
-                  '${tr('الحساب التجريبي', 'Test account')}: ${client.userId}',
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    OutlinedButton(
-                      onPressed: busy ? null : () => action(refreshView),
-                      child: Text(tr('تحديث الحالة', 'Refresh status')),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => action(() async {
-                              if (widget.role == 'child') {
-                                await cancelSyntheticSync();
-                              }
-                              await client.logout();
-                              relationships = [];
-                              usage = [];
-                            }),
-                      child: Text(tr('خروج سحابي', 'Cloud sign out')),
-                    ),
-                  ],
-                ),
-                if (widget.role == 'parent') ...[
-                  FilledButton(
-                    onPressed: busy ? null : () => action(newInvitation),
-                    child: Text(tr('إنشاء دعوة', 'Create invitation')),
-                  ),
-                  if (invitationToken != null)
-                    SelectableText(
-                      '${tr('رمز الدعوة', 'Invitation code')}: $invitationToken',
-                    ),
-                  if (expires != null)
                     Text(
-                      '${tr('تنتهي', 'Expires')}: ${DateTime.fromMillisecondsSinceEpoch(expires! * 1000).toLocal()}',
-                    ),
-                  if (invitationStatus != null)
-                    Text(
-                      '${tr('الحالة', 'Status')}: $invitationStatus ${childEmail ?? ''}',
-                    ),
-                  if (invitationStatus == 'pending')
-                    FilledButton(
-                      onPressed: busy ? null : () => action(approve),
-                      child: Text(
-                        tr('الموافقة على الطفل التجريبي', 'Approve test child'),
+                      tr(
+                        'بيانات تجريبية فقط. لا تُرسل بيانات أندرويد أو المحادثات. هذا ليس تحققاً من الولاية.',
+                        'FICTIONAL TEST DATA ONLY. Android activity and conversations are never uploaded. This is not guardian verification.',
                       ),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  for (final r in relationships)
-                    ListTile(
-                      title: Text(
-                        '${tr('طفل تجريبي', 'Test child')}: ${r['child_email'] ?? r['child_id']}',
+                    const SizedBox(height: 12),
+                    if (message != null)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(message!),
                       ),
-                      subtitle: Text(
-                        '${tr('أجهزة مصرح بها', 'Authorized devices')}: ${r['device_count'] ?? 0}\n${tr('آخر مزامنة', 'Last sync')}: ${r['last_sync'] ?? tr('غير متاح', 'Unavailable')}\nDEMO DATA',
-                      ),
-                      trailing: TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => action(() async {
-                                await client.call(
-                                  '/api/v1/family/relationships/${r['relationship_id']}',
-                                  method: 'DELETE',
-                                );
-                                await refreshView();
-                              }),
-                        child: Text(tr('إلغاء الربط', 'Revoke')),
-                      ),
-                    ),
-                  for (final r in relationships)
-                    GuardianPanel(
-                      key: ValueKey('guardian-${r['relationship_id']}'),
-                      arabic: widget.arabic,
-                      isParent: true,
-                      consentRequest: (method) async => await client.call(
-                        '/api/v1/real-monitoring/${r['relationship_id']}/consent',
-                        method: method,
-                      ) as Map<String, dynamic>,
-                      request: (method) async => await client.call(
-                        '/api/v1/guardian/${r['relationship_id']}${method == 'POST' ? '/requests' : ''}',
-                        method: method,
-                      ) as Map<String, dynamic>,
-                    ),
-                  Text(
-                    tr(
-                      'الاستخدام المتزامن التجريبي',
-                      'Synchronized fictional usage',
-                    ),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  ConnectedSummary(
-                    records: usage,
-                    arabic: widget.arabic,
-                    now: DateTime.now(),
-                  ),
-                  if (usage.isEmpty)
-                    Text(
-                      tr('لا توجد بيانات متزامنة.', 'No synchronized data.'),
-                    ),
-                  for (final row in usage)
-                    ListTile(
-                      title: Text('${row['day']} · ${row['minutes']} min'),
-                      subtitle: const Text('DEMO DATA'),
-                    ),
-                ] else ...[
-                  TextField(
-                    controller: code,
-                    decoration: InputDecoration(
-                      labelText: tr('رمز الدعوة', 'Invitation code'),
-                    ),
-                  ),
-                  OutlinedButton(
-                    onPressed: busy ? null : () => action(review),
-                    child: Text(tr('مراجعة الدعوة', 'Review invitation')),
-                  ),
-                  if (preview != null) ...[
-                    Text(
-                      '${tr('ولي الأمر التجريبي', 'Test parent')}: ${preview!['parent_email']}\n${tr('فقط أرقام خيالية ثابتة؛ لا بيانات جهاز.', 'Only fixed fictional totals; no device data.')}',
-                    ),
-                    FilledButton(
-                      onPressed: busy ? null : () => action(accept),
-                      child: Text(tr('قبول', 'Accept')),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() => preview = null),
-                      child: Text(tr('رفض', 'Decline')),
-                    ),
-                  ],
-                  for (final r in relationships)
-                    ListTile(
-                      title: Text(
-                        '${tr('ولي الأمر التجريبي', 'Test parent')}: ${r['parent_email']}',
-                      ),
-                      trailing: TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => action(() async {
-                                await client.call(
-                                  '/api/v1/family/relationships/${r['relationship_id']}',
-                                  method: 'DELETE',
-                                );
-                                await refreshView();
-                              }),
-                        child: Text(tr('إيقاف المشاركة', 'Stop sharing')),
-                      ),
-                    ),
-                  for (final r in relationships)
-                    GuardianPanel(
-                      key: ValueKey('guardian-${r['relationship_id']}'),
-                      arabic: widget.arabic,
-                      isParent: false,
-                      consentRequest: (method) async => await client.call(
-                        '/api/v1/real-monitoring/${r['relationship_id']}/consent',
-                        method: method,
-                      ) as Map<String, dynamic>,
-                      request: (method) async => await client.call(
-                        '/api/v1/guardian/${r['relationship_id']}',
-                        method: method,
-                      ) as Map<String, dynamic>,
-                    ),
-                  if (relationships.isNotEmpty && deviceId == null)
-                    FilledButton(
-                      onPressed: busy ? null : () => action(registerDevice),
-                      child: Text(
-                        tr('تسجيل جهاز تجريبي', 'Register test device'),
-                      ),
-                    ),
-                  if (deviceId != null) ...[
-                    RemoveTestDeviceButton(
-                      arabic: widget.arabic,
-                      enabled: !busy,
-                      onRemove: () => action(removeTestDevice),
-                    ),
-                    if (serverDisablePending)
-                      Text(
-                        tr(
-                          'تم إيقاف المشاركة محلياً؛ حدّث الحالة لإبلاغ الخادم عند الاتصال.',
-                          'Sharing is stopped locally; refresh when online to notify the server.',
+                    if (busy) const LinearProgressIndicator(),
+                    if (client.access == null) ...[
+                      TextField(
+                        controller: url,
+                        decoration: InputDecoration(
+                          labelText: tr(
+                            'عنوان الخادم التجريبي',
+                            'Development backend URL',
+                          ),
                         ),
                       ),
-                    OutlinedButton(
-                      onPressed: busy || !fixtureEnabled
-                          ? null
-                          : () => action(() => processPending(manual: true)),
-                      child: Text(
-                        tr('مزامنة المعلّق الآن', 'Sync pending now'),
-                      ),
-                    ),
-                    FutureBuilder<List<Map<String, Object?>>>(
-                      future: queue!.counts(client.userId!, deviceId!),
-                      builder: (context, snapshot) {
-                        if (!snapshot.hasData) return const SizedBox.shrink();
-                        final counts = {
-                          for (final row in snapshot.data!)
-                            row['status'] as String: row['count'] as int,
-                        };
-                        return Text(
-                          tr(
-                            'المعلقة: ${counts['pending'] ?? 0}، الفاشلة: ${counts['failed'] ?? 0}، المؤكدة: ${counts['acknowledged'] ?? 0}. قد يؤخر أندرويد المزامنة.',
-                            'Pending: ${counts['pending'] ?? 0}, failed: ${counts['failed'] ?? 0}, acknowledged: ${counts['acknowledged'] ?? 0}. Android may delay background sync.',
-                          ),
-                        );
-                      },
-                    ),
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => action(
-                              fixtureEnabled ? disableFixture : enableFixture,
+                      if (kDebugMode)
+                        TextField(
+                          controller: previewProtection,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            labelText: tr(
+                              'رمز حماية المعاينة (اختياري)',
+                              'Preview protection token (optional)',
                             ),
-                      child: Text(
-                        fixtureEnabled
-                            ? tr(
-                                'إيقاف الأرقام الخيالية',
-                                'Disable fictional totals',
-                              )
-                            : tr(
-                                'تفعيل الأرقام الخيالية',
-                                'Enable fictional totals',
-                              ),
+                          ),
+                        ),
+                      TextField(
+                        controller: email,
+                        decoration: const InputDecoration(
+                          labelText: 'example.com email',
+                        ),
                       ),
-                    ),
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () =>
-                                action(() => syncFixture('synthetic-batch-1')),
-                      child: Text(tr('مزامنة العينة 42', 'Sync fixture 42')),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () =>
-                                action(() => syncFixture('synthetic-batch-2')),
-                      child: Text(tr('مزامنة العينة 84', 'Sync fixture 84')),
-                    ),
+                      TextField(
+                        controller: password,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: tr('كلمة المرور', 'Password'),
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(() => signIn(false)),
+                            child: Text(
+                              tr('دخول سحابي تجريبي', 'Development sign in'),
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(() => signIn(true)),
+                            child: Text(
+                              tr('إنشاء حساب تجريبي', 'Create test account'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        tr(
+                          'الاتصال غير المشفر مسموح لمحاكي أندرويد في نسخة التطوير فقط.',
+                          'Cleartext is allowed only for the Android emulator host in debug builds.',
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        '${tr('الحساب التجريبي', 'Test account')}: ${client.userId}',
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton(
+                            onPressed: busy ? null : () => action(refreshView),
+                            child: Text(tr('تحديث الحالة', 'Refresh status')),
+                          ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(() async {
+                                    if (widget.role == 'child') {
+                                      await cancelSyntheticSync();
+                                    }
+                                    await client.logout();
+                                    relationships = [];
+                                    usage = [];
+                                  }),
+                            child: Text(tr('خروج سحابي', 'Cloud sign out')),
+                          ),
+                          DeleteCloudAccountButton(
+                            arabic: widget.arabic,
+                            enabled: !busy,
+                            onDelete: (password) =>
+                                action(() => deleteCloudAccount(password)),
+                          ),
+                        ],
+                      ),
+                      if (widget.role == 'parent') ...[
+                        FilledButton(
+                          onPressed: busy ? null : () => action(newInvitation),
+                          child: Text(tr('إنشاء دعوة', 'Create invitation')),
+                        ),
+                        if (invitationToken != null)
+                          SelectableText(
+                            '${tr('رمز الدعوة', 'Invitation code')}: $invitationToken',
+                          ),
+                        if (expires != null)
+                          Text(
+                            '${tr('تنتهي', 'Expires')}: ${DateTime.fromMillisecondsSinceEpoch(expires! * 1000).toLocal()}',
+                          ),
+                        if (invitationStatus != null)
+                          Text(
+                            '${tr('الحالة', 'Status')}: $invitationStatus ${childEmail ?? ''}',
+                          ),
+                        if (invitationStatus == 'pending')
+                          FilledButton(
+                            onPressed: busy ? null : () => action(approve),
+                            child: Text(
+                              tr(
+                                'الموافقة على الطفل التجريبي',
+                                'Approve test child',
+                              ),
+                            ),
+                          ),
+                        for (final r in relationships)
+                          ListTile(
+                            title: Text(
+                              '${tr('طفل تجريبي', 'Test child')}: ${r['child_email'] ?? r['child_id']}',
+                            ),
+                            subtitle: Text(
+                              '${tr('أجهزة مصرح بها', 'Authorized devices')}: ${r['device_count'] ?? 0}\n${tr('آخر مزامنة', 'Last sync')}: ${r['last_sync'] ?? tr('غير متاح', 'Unavailable')}\nDEMO DATA',
+                            ),
+                            trailing: TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => action(() async {
+                                      await client.call(
+                                        '/api/v1/family/relationships/${r['relationship_id']}',
+                                        method: 'DELETE',
+                                      );
+                                      await refreshView();
+                                    }),
+                              child: Text(tr('إلغاء الربط', 'Revoke')),
+                            ),
+                          ),
+                        for (final r in relationships)
+                          GuardianPanel(
+                            key: ValueKey('guardian-${r['relationship_id']}'),
+                            arabic: widget.arabic,
+                            isParent: true,
+                            consentRequest: (method) async => await client.call(
+                              '/api/v1/real-monitoring/${r['relationship_id']}/consent',
+                              method: method,
+                            ) as Map<String, dynamic>,
+                            request: (method) async => await client.call(
+                              '/api/v1/guardian/${r['relationship_id']}${method == 'POST' ? '/requests' : ''}',
+                              method: method,
+                            ) as Map<String, dynamic>,
+                          ),
+                        Text(
+                          tr(
+                            'الاستخدام المتزامن التجريبي',
+                            'Synchronized fictional usage',
+                          ),
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        ConnectedSummary(
+                          records: usage,
+                          arabic: widget.arabic,
+                          now: DateTime.now(),
+                        ),
+                        if (usage.isEmpty)
+                          Text(
+                            tr(
+                              'لا توجد بيانات متزامنة.',
+                              'No synchronized data.',
+                            ),
+                          ),
+                        for (final row in usage)
+                          ListTile(
+                            title: Text(
+                              '${row['day']} · ${row['minutes']} min',
+                            ),
+                            subtitle: const Text('DEMO DATA'),
+                          ),
+                      ] else ...[
+                        TextField(
+                          controller: code,
+                          decoration: InputDecoration(
+                            labelText: tr('رمز الدعوة', 'Invitation code'),
+                          ),
+                        ),
+                        OutlinedButton(
+                          onPressed: busy ? null : () => action(review),
+                          child: Text(tr('مراجعة الدعوة', 'Review invitation')),
+                        ),
+                        if (preview != null) ...[
+                          Text(
+                            '${tr('ولي الأمر التجريبي', 'Test parent')}: ${preview!['parent_email']}\n${tr('فقط أرقام خيالية ثابتة؛ لا بيانات جهاز.', 'Only fixed fictional totals; no device data.')}',
+                          ),
+                          FilledButton(
+                            onPressed: busy ? null : () => action(accept),
+                            child: Text(tr('قبول', 'Accept')),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() => preview = null),
+                            child: Text(tr('رفض', 'Decline')),
+                          ),
+                        ],
+                        for (final r in relationships)
+                          ListTile(
+                            title: Text(
+                              '${tr('ولي الأمر التجريبي', 'Test parent')}: ${r['parent_email']}',
+                            ),
+                            trailing: TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => action(() async {
+                                      await client.call(
+                                        '/api/v1/family/relationships/${r['relationship_id']}',
+                                        method: 'DELETE',
+                                      );
+                                      await refreshView();
+                                    }),
+                              child: Text(tr('إيقاف المشاركة', 'Stop sharing')),
+                            ),
+                          ),
+                        for (final r in relationships)
+                          GuardianPanel(
+                            key: ValueKey('guardian-${r['relationship_id']}'),
+                            arabic: widget.arabic,
+                            isParent: false,
+                            consentRequest: (method) async => await client.call(
+                              '/api/v1/real-monitoring/${r['relationship_id']}/consent',
+                              method: method,
+                            ) as Map<String, dynamic>,
+                            request: (method) async => await client.call(
+                              '/api/v1/guardian/${r['relationship_id']}',
+                              method: method,
+                            ) as Map<String, dynamic>,
+                          ),
+                        if (relationships.isNotEmpty && deviceId == null)
+                          FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(registerDevice),
+                            child: Text(
+                              tr('تسجيل جهاز تجريبي', 'Register test device'),
+                            ),
+                          ),
+                        if (deviceId != null) ...[
+                          RemoveTestDeviceButton(
+                            arabic: widget.arabic,
+                            enabled: !busy,
+                            onRemove: () => action(removeTestDevice),
+                          ),
+                          if (serverDisablePending)
+                            Text(
+                              tr(
+                                'تم إيقاف المشاركة محلياً؛ حدّث الحالة لإبلاغ الخادم عند الاتصال.',
+                                'Sharing is stopped locally; refresh when online to notify the server.',
+                              ),
+                            ),
+                          OutlinedButton(
+                            onPressed: busy || !fixtureEnabled
+                                ? null
+                                : () => action(
+                                    () => processPending(manual: true),
+                                  ),
+                            child: Text(
+                              tr('مزامنة المعلّق الآن', 'Sync pending now'),
+                            ),
+                          ),
+                          FutureBuilder<List<Map<String, Object?>>>(
+                            future: queue!.counts(client.userId!, deviceId!),
+                            builder: (context, snapshot) {
+                              if (!snapshot.hasData)
+                                return const SizedBox.shrink();
+                              final counts = {
+                                for (final row in snapshot.data!)
+                                  row['status'] as String: row['count'] as int,
+                              };
+                              return Text(
+                                tr(
+                                  'المعلقة: ${counts['pending'] ?? 0}، الفاشلة: ${counts['failed'] ?? 0}، المؤكدة: ${counts['acknowledged'] ?? 0}. قد يؤخر أندرويد المزامنة.',
+                                  'Pending: ${counts['pending'] ?? 0}, failed: ${counts['failed'] ?? 0}, acknowledged: ${counts['acknowledged'] ?? 0}. Android may delay background sync.',
+                                ),
+                              );
+                            },
+                          ),
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(
+                                    fixtureEnabled
+                                        ? disableFixture
+                                        : enableFixture,
+                                  ),
+                            child: Text(
+                              fixtureEnabled
+                                  ? tr(
+                                      'إيقاف الأرقام الخيالية',
+                                      'Disable fictional totals',
+                                    )
+                                  : tr(
+                                      'تفعيل الأرقام الخيالية',
+                                      'Enable fictional totals',
+                                    ),
+                            ),
+                          ),
+                          FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(
+                                    () => syncFixture('synthetic-batch-1'),
+                                  ),
+                            child: Text(
+                              tr('مزامنة العينة 42', 'Sync fixture 42'),
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(
+                                    () => syncFixture('synthetic-batch-2'),
+                                  ),
+                            child: Text(
+                              tr('مزامنة العينة 84', 'Sync fixture 84'),
+                            ),
+                          ),
+                        ],
+                        Text(
+                          lastSync == null
+                              ? tr(
+                                  'لم تتم مزامنة في هذه الجلسة.',
+                                  'No successful sync in this session.',
+                                )
+                              : '${tr('آخر مزامنة', 'Last sync')}: $lastSync',
+                        ),
+                      ],
+                    ],
                   ],
-                  Text(
-                    lastSync == null
-                        ? tr(
-                            'لم تتم مزامنة في هذه الجلسة.',
-                            'No successful sync in this session.',
-                          )
-                        : '${tr('آخر مزامنة', 'Last sync')}: $lastSync',
-                  ),
-                ],
-              ],
-            ],
-          ),
-  );
+                ),
+        );
 }

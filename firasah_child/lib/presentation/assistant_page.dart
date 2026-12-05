@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/offline_assistant.dart';
+import 'voice_preview.dart';
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({
@@ -188,6 +189,15 @@ class _AssistantPageState extends State<AssistantPage> {
                       ],
                     ),
                   ),
+                  IconButton(
+                    tooltip: tr('معاينة الصوت', 'Voice preview'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => VoicePreview(arabic: widget.arabic),
+                      ),
+                    ),
+                    icon: const Icon(Icons.graphic_eq_rounded),
+                  ),
                 ],
               ),
             ),
@@ -271,31 +281,36 @@ class _AssistantPageState extends State<AssistantPage> {
           Expanded(
             child: conversations.isEmpty
                 ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.forum_outlined,
-                            size: 54,
-                            color: scheme.primary.withValues(alpha: .65),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            tr('لا توجد محادثات بعد.', 'No conversations yet.'),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            tr(
-                              'اختر موضوعاً أو اكتب رسالتك للبدء.',
-                              'Choose a topic or write a message to begin.',
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.forum_outlined,
+                              size: 54,
+                              color: scheme.primary.withValues(alpha: .65),
                             ),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ],
+                            const SizedBox(height: 10),
+                            Text(
+                              tr(
+                                'لا توجد محادثات بعد.',
+                                'No conversations yet.',
+                              ),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr(
+                                'اختر موضوعاً أو اكتب رسالتك للبدء.',
+                                'Choose a topic or write a message to begin.',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   )

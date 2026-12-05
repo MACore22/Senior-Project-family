@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+const bool hisnPublicBeta = bool.fromEnvironment('HISN_PUBLIC_BETA');
+
 Uri validateCloudBase(String value) {
   final uri = Uri.tryParse(value.trim());
   if (uri == null ||
@@ -132,6 +134,9 @@ class CloudClient {
     String? token,
     String? cloudToken,
   }) async {
+    if (hisnPublicBeta) {
+      throw const CloudFailure('Cloud features are unavailable in this beta.');
+    }
     if (base == null) {
       throw const CloudFailure('Cloud connection is not configured.');
     }
@@ -185,6 +190,9 @@ class CloudClient {
     bool register = false,
     String previewProtection = '',
   }) async {
+    if (hisnPublicBeta) {
+      throw const CloudFailure('Cloud features are unavailable in this beta.');
+    }
     validateCloudBase(url);
     previewBypass = validatePreviewBypass(url, previewProtection.trim());
     base = url;
@@ -327,4 +335,6 @@ class CloudClient {
       storage.write(key: 'synthetic_invitation_${role}_$userId', value: data);
   Future<String?> readInvitation() =>
       storage.read(key: 'synthetic_invitation_${role}_$userId');
+  Future<void> clearInvitation() =>
+      storage.delete(key: 'synthetic_invitation_${role}_$userId');
 }

@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -5,6 +7,13 @@ plugins {
 }
 
 android {
+    val publicBeta = (project.findProperty("dart-defines") as String?)
+        ?.split(",")
+        ?.mapNotNull { runCatching { String(Base64.getDecoder().decode(it)) }.getOrNull() }
+        ?.contains("HISN_PUBLIC_BETA=true") == true
+    if (publicBeta) {
+        sourceSets.getByName("debug").manifest.srcFile("src/publicBeta/AndroidManifest.xml")
+    }
     namespace = "com.hisn.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

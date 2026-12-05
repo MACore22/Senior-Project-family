@@ -24,7 +24,7 @@ void syntheticCallbackDispatcher() {
 }
 
 Future<void> scheduleSyntheticSync({bool immediate = false}) async {
-  if (!Platform.isAndroid) return;
+  if (hisnPublicBeta || !Platform.isAndroid) return;
   await Workmanager().initialize(syntheticCallbackDispatcher);
   final constraints = Constraints(networkType: NetworkType.connected);
   await Workmanager().registerPeriodicTask(
@@ -56,6 +56,7 @@ Future<void> cancelSyntheticSync() async {
 
 /// Restores only synthetic account/device credentials. No Android usage data is read.
 Future<bool> runSyntheticBackground() async {
+  if (hisnPublicBeta) return true;
   final client = CloudClient('child');
   FixtureQueue? queue;
   String? ownerId, deviceId;
