@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -13,6 +14,9 @@ import 'guardian_panel.dart';
 import 'remove_test_device_button.dart';
 import 'delete_cloud_account_button.dart';
 import 'synthetic_analysis_card.dart';
+import 'synthetic_notifications.dart';
+import 'synthetic_push_service.dart';
+import 'synthetic_benchmark.dart';
 
 class CloudPage extends StatefulWidget {
   const CloudPage({super.key, required this.role, required this.arabic});
@@ -24,6 +28,11 @@ class CloudPage extends StatefulWidget {
 
 class _CloudPageState extends State<CloudPage> {
   late final CloudClient client = CloudClient(widget.role);
+  final FirebasePushGateway pushGateway = FirebasePushGateway();
+  late final SyntheticPushService push = SyntheticPushService(
+    pushGateway,
+    (path, method, body) => client.call(path, method: method, body: body),
+  );
   FixtureQueue? queue;
   final url = TextEditingController(text: 'http://10.0.2.2:8000');
   final email = TextEditingController();
@@ -54,6 +63,7 @@ class _CloudPageState extends State<CloudPage> {
 
   @override
   void dispose() {
+    unawaited(pushGateway.stopListening());
     url.dispose();
     email.dispose();
     password.dispose();
@@ -611,6 +621,12 @@ class _CloudPageState extends State<CloudPage> {
                                 : () => action(() async {
                                     if (widget.role == 'child') {
                                       await cancelSyntheticSync();
+                                    } else {
+                                      try {
+                                        await push.disable();
+                                      } catch (_) {
+                                        await pushGateway.disable();
+                                      }
                                     }
                                     await client.logout();
                                     relationships = [];
@@ -627,6 +643,38 @@ class _CloudPageState extends State<CloudPage> {
                         ],
                       ),
                       if (widget.role == 'parent') ...[
+                        SyntheticBenchmark(
+                          arabic: widget.arabic,
+                          load: () async => await client.call(
+                            '/api/v1/dev/synthetic-analysis-evaluation',
+                          ) as Map<String, dynamic>,
+                        ),
+                        SyntheticNotifications(
+                          arabic: widget.arabic,
+                          enablePush: push.enable,
+                          disablePush: push.disable,
+                          request: (path, method, body) =>
+                              client.call(path, method: method, body: body),
+                          openReport: (relationshipId) => showDialog<void>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              content: SingleChildScrollView(
+                                child: SyntheticAnalysisCard(
+                                  arabic: widget.arabic,
+                                  load: () async => await client.call(
+                                    '/api/v1/family/children/$relationshipId/analysis',
+                                  ) as Map<String, dynamic>,
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: Text(tr('إغلاق', 'Close')),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         FilledButton(
                           onPressed: busy ? null : () => action(newInvitation),
                           child: Text(tr('إنشاء دعوة', 'Create invitation')),
@@ -696,6 +744,32 @@ class _CloudPageState extends State<CloudPage> {
                             load: () async => await client.call(
                               '/api/v1/family/children/${r['relationship_id']}/analysis',
                             ) as Map<String, dynamic>,
+                          ),
+                        for (final r in relationships)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(() async {
+                                    final result = await client.call(
+                                      '/api/v1/notifications/analysis/${r['relationship_id']}',
+                                      method: 'POST',
+                                    ) as Map<String, dynamic>;
+                                    message = result['created'] == true
+                                        ? tr(
+                                            'تم إنشاء تنبيه تجريبي. حدّث قائمة التنبيهات.',
+                                            'Fictional notification created. Refresh the notification list.',
+                                          )
+                                        : tr(
+                                            'لا يوجد تغير تجريبي يستدعي تنبيهاً.',
+                                            'No fictional indicator needs a notification.',
+                                          );
+                                  }),
+                            child: Text(
+                              tr(
+                                'إنشاء تنبيه تجريبي للتحليل',
+                                'Create fictional analysis notification',
+                              ),
+                            ),
                           ),
                         Text(
                           tr(
