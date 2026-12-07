@@ -164,6 +164,84 @@ class _ConnectedFamilyProfilesState extends State<ConnectedFamilyProfiles> {
     }
   }
 
+  Future<void> devices(Map<String, dynamic> profile) async {
+    try {
+      final rows = await widget.request(
+        '/api/v1/family/profiles/${profile['id']}/devices',
+        'GET',
+        null,
+      ) as List<dynamic>;
+      if (rows.any((r) => r is! Map || r['synthetic'] != true))
+        throw const FormatException();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(tr('أجهزة تجريبية', 'Fictional devices')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (rows.isEmpty)
+                  Text(tr('لا توجد أجهزة مرتبطة.', 'No linked devices.')),
+                for (final device in rows)
+                  ListTile(
+                    title: Text('${device['name']}'),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        final confirmed = await showDialog<bool>(
+                          context: dialog,
+                          builder: (context) => AlertDialog(
+                            title: Text(
+                              tr(
+                                'إزالة الجهاز التجريبي؟',
+                                'Remove fictional device?',
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: Text(tr('إلغاء', 'Cancel')),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: Text(tr('إزالة', 'Remove')),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true) return;
+                        try {
+                          await widget.request(
+                            '/api/v1/family/devices/${device['id']}',
+                            'DELETE',
+                            null,
+                          );
+                          if (dialog.mounted) Navigator.pop(dialog);
+                          await refresh();
+                        } catch (_) {
+                          if (mounted) setState(() => failed = true);
+                        }
+                      },
+                      child: Text(tr('إزالة', 'Remove')),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(tr('إغلاق', 'Close')),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = List<dynamic>.from(profiles);
@@ -186,8 +264,8 @@ class _ConnectedFamilyProfilesState extends State<ConnectedFamilyProfiles> {
             ),
             Text(
               tr(
-                'غير مرتبطة بالأجهزة ولا تثبت الولاية.',
-                'Unpaired profiles do not establish guardianship.',
+                'الملفات والأجهزة تجريبية ولا تثبت الولاية.',
+                'Fictional profiles and devices do not establish guardianship.',
               ),
             ),
             if (failed)
@@ -208,15 +286,20 @@ class _ConnectedFamilyProfilesState extends State<ConnectedFamilyProfiles> {
               ListTile(
                 title: Text('${raw['name']} · ${raw['age']}'),
                 subtitle: Text(
-                  '${tr('أولوية المتابعة', 'Review priority')}: ${raw['importance']}% · ${tr('غير متصل', 'Not connected')}',
+                  '${tr('أولوية المتابعة', 'Review priority')}: ${raw['importance']}% · ${raw['device_status'] == 'linked' ? tr('جهاز مرتبط', 'Linked device') : tr('غير متصل', 'Not connected')}',
                 ),
                 trailing: PopupMenuButton<String>(
                   onSelected: (value) {
                     final row = Map<String, dynamic>.from(raw as Map);
                     if (value == 'edit') edit(row);
                     if (value == 'delete') remove(row);
+                    if (value == 'devices') devices(row);
                   },
                   itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'devices',
+                      child: Text(tr('الأجهزة', 'Devices')),
+                    ),
                     PopupMenuItem(
                       value: 'edit',
                       child: Text(tr('تعديل', 'Edit')),

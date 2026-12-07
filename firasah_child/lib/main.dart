@@ -1,5 +1,9 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:firasah_parent/design/hisn_theme.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:firasah_parent/data/sqlite_account_repository.dart';
@@ -12,10 +16,12 @@ import 'presentation/child_home_view.dart';
 import 'presentation/child_information_page.dart';
 import 'presentation/usage_access_page.dart';
 import 'presentation/assistant_page.dart';
+import 'presentation/family_setup_page.dart';
 import 'services/offline_assistant.dart';
 import 'services/child_monitoring.dart';
 
 import 'package:firasah_parent/cloud/cloud_page.dart';
+import 'package:firasah_parent/cloud/cloud_client.dart' show hisnPublicBeta;
 import 'package:firasah_parent/cloud/parent_notifications.dart';
 import 'package:firasah_parent/presentation/permissions_page.dart';
 
@@ -166,6 +172,74 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
         user = session?.role == AccountRole.child ? session : null;
         loading = false;
       });
+    }
+  }
+
+  Future<void> finishFamilySetup(
+    String base,
+    Map<String, dynamic> profile,
+    Map<String, dynamic> device,
+  ) async {
+    final profileId = profile['id'];
+    final deviceId = device['device_id'];
+    final credential = device['device_token'];
+    if (profileId is! String ||
+        deviceId is! String ||
+        credential is! String ||
+        profile['name'] is! String ||
+        profile['age'] is! int ||
+        device['synthetic'] != true ||
+        device['real_monitoring_enabled'] != false) {
+      throw const FormatException();
+    }
+    const storage = FlutterSecureStorage();
+    final localKey = 'hisn_family_local_$profileId';
+    var localSecret = await storage.read(key: localKey);
+    if (localSecret == null) {
+      final random = Random.secure();
+      localSecret = base64UrlEncode(
+        List<int>.generate(32, (_) => random.nextInt(256)),
+      );
+      await storage.write(key: localKey, value: localSecret);
+    }
+    final identifier = 'family-profile-$profileId';
+    LocalAccount? account;
+    try {
+      account = await accounts!.signIn(
+        identifier: identifier,
+        password: localSecret,
+      );
+      account ??= await accounts!.register(
+        displayName: profile['name'] as String,
+        identifier: identifier,
+        password: localSecret,
+        role: AccountRole.child,
+        age: profile['age'] as int,
+      );
+      // A fresh setup never resumes prior monitoring without a new opt-in.
+      await monitoring!.disable(account.id);
+      await storage.write(
+        key: 'hisn_family_device_${account.id}',
+        value: jsonEncode({
+          'base': base,
+          'device_id': deviceId,
+          'device_token': credential,
+          'profile_id': profileId,
+        }),
+      );
+      final status = await monitoring!.status(account.id);
+      if (mounted)
+        setState(() {
+          user = account;
+          monitoringStatus = status;
+          page = 0;
+        });
+    } catch (_) {
+      if (account != null) {
+        await storage.delete(key: 'hisn_family_device_${account.id}');
+      }
+      await accounts!.signOut();
+      rethrow;
     }
   }
 
@@ -361,6 +435,27 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
                         : tr('إنشاء حساب', 'Create account'),
                   ),
                 ),
+                if (!hisnPublicBeta)
+                  Builder(
+                    builder: (viewContext) => OutlinedButton.icon(
+                      onPressed: () => Navigator.of(viewContext).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => FamilySetupPage(
+                            arabic: arabic,
+                            api: DevelopmentFamilySetupApi(),
+                            onSetup: finishFamilySetup,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.family_restroom_outlined),
+                      label: Text(
+                        tr(
+                          'إعداد عائلي تجريبي بإذن ولي الأمر',
+                          'Parent-authorized fictional setup',
+                        ),
+                      ),
+                    ),
+                  ),
                 Builder(
                   builder: (viewContext) => OutlinedButton(
                     onPressed: () => Navigator.of(viewContext).push(

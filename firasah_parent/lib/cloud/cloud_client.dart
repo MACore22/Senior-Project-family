@@ -98,6 +98,47 @@ class CloudClient {
   final FlutterSecureStorage storage;
   String? access, refresh, base, userId, previewBypass;
   String get _key => 'synthetic_cloud_$role';
+
+  /// A short-lived setup token is held only by the caller; parent sessions are
+  /// never created or saved on the child device.
+  Future<Map<String, dynamic>> startFamilySetup(
+    String origin,
+    String email,
+    String password, {
+    String bypass = '',
+  }) async {
+    base = validateCloudBase(origin).toString();
+    previewBypass = validatePreviewBypass(base!, bypass);
+    return await _request(
+      '/api/v1/family/device-setup',
+      method: 'POST',
+      body: {'email': email, 'password': password},
+    ) as Map<String, dynamic>;
+  }
+
+  Future<List<dynamic>> familySetupProfiles(String setupToken) async =>
+      await _request('/api/v1/family/device-setup/profiles', token: setupToken)
+          as List<dynamic>;
+
+  Future<Map<String, dynamic>> completeFamilySetup(
+    String setupToken,
+    String profileId,
+    String deviceName,
+  ) async => await _request(
+    '/api/v1/family/device-setup/complete',
+    method: 'POST',
+    token: setupToken,
+    body: {
+      'profile_id': profileId,
+      'device_name': deviceName,
+      'confirmed': true,
+    },
+  ) as Map<String, dynamic>;
+
+  Future<void> revokeFamilyDevice(String token) async {
+    await _request('/api/v1/family/device', method: 'DELETE', token: token);
+  }
+
   Future<void> restore() async {
     final raw = await storage.read(key: _key);
     if (raw == null) return;

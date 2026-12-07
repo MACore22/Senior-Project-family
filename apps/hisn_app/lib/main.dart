@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:firasah_parent/cloud/cloud_client.dart';
 import 'package:firasah_parent/cloud/synthetic_background.dart';
+import 'package:firasah_parent/cloud/parent_notifications.dart';
 import 'package:firasah_parent/data/local_api.dart';
 import 'package:firasah_parent/design/hisn_theme.dart';
 import 'package:firasah_parent/main.dart' as parent;
@@ -80,6 +81,23 @@ class _HisnAppState extends State<HisnApp> {
   Future<void> select(String value) async {
     if (value != 'parent' && value != 'child') return;
     try {
+      if (value == 'child') {
+        // A child-device setup must not inherit an earlier parent session.
+        final api = widget.parentApi ?? await LocalApi.open();
+        try {
+          await api.accounts.signOut();
+        } finally {
+          if (widget.parentApi == null) {
+            await api.accounts.db.close();
+            await api.profiles.close();
+            await api.usage.database.close();
+          }
+        }
+        if (widget.cleanup == null) {
+          await cancelParentNotifications();
+          await CloudClient('parent').clear();
+        }
+      }
       await widget.roleStore.write(value);
       if (mounted) {
         setState(() {

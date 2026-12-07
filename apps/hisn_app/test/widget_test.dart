@@ -118,9 +118,15 @@ void main() {
         await waitFor(tester, find.text('أنا طفل'));
         expect(exits, ['parent']);
         await tester.tap(find.text('أنا طفل'));
+        for (var i = 0; i < 100 && store.value != 'child'; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(store.value, 'child');
         await waitFor(tester, find.text('English'));
         await tester.tap(find.text('English'));
         await tester.pumpAndSettle();
+        await waitFor(tester, find.byType(TextField));
         await tester.enterText(
           find.byType(TextField).at(0),
           'parent@firasah.test',

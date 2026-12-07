@@ -38,4 +38,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('parent can inspect linked fictional devices', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConnectedFamilyProfiles(
+            arabic: false,
+            request: (path, method, body) async => path.endsWith('/devices')
+                ? [
+                    {'id': 'd1', 'name': 'Test phone', 'synthetic': true},
+                  ]
+                : [
+                    {
+                      'id': 'p1',
+                      'name': 'Amina',
+                      'age': 10,
+                      'importance': 80,
+                      'synthetic': true,
+                      'device_status': 'linked',
+                    },
+                  ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Linked'), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Devices'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test phone'), findsOneWidget);
+  });
 }
