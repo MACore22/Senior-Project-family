@@ -16,7 +16,9 @@ import 'presentation/usage_change_card.dart';
 import 'presentation/usage_policy_dialog.dart';
 import 'presentation/usage_alerts_page.dart';
 import 'presentation/local_report_view.dart';
+import 'presentation/permissions_page.dart';
 import 'cloud/cloud_page.dart';
+import 'cloud/parent_notifications.dart';
 
 void main() => runApp(const Firasah());
 
@@ -117,6 +119,11 @@ class _FirasahState extends State<Firasah> {
     onTheme: () => setState(() => dark = !dark),
     onLanguage: () => setState(() => arabic = !arabic),
     onLogout: () async {
+      try {
+        await cancelParentNotifications();
+      } catch (_) {
+        /* sign out must remain available */
+      }
       await api!.accounts.signOut();
       if (widget.onExit != null) {
         await widget.onExit!();
@@ -365,8 +372,21 @@ class _HomeState extends State<Home> {
   DashboardSummary? summary;
   UsageChangePolicy policy = const UsageChangePolicy();
   bool loading = true;
+  bool sortPriority = false;
   String? error;
   int page = 0;
+  List<dynamic> get orderedChildren {
+    final list = List<dynamic>.from(children);
+    if (sortPriority) {
+      list.sort(
+        (a, b) => ((b['importance'] as int?) ?? 50).compareTo(
+          (a['importance'] as int?) ?? 50,
+        ),
+      );
+    }
+    return list;
+  }
+
   String tr(String a, String e) => widget.arabic ? a : e;
   String severityLabel(String value) => switch (value) {
     'low' => tr('منخفض', 'Low'),
@@ -422,52 +442,88 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Future<void> add() async {
-    final name = TextEditingController(), age = TextEditingController();
+  Future<void> add({Map<String, dynamic>? existing}) async {
+    var name = existing?['name'] as String? ?? '';
+    var age = existing == null ? '' : '${existing['age']}';
+    var importance = ((existing?['importance'] as int?) ?? 50).toDouble();
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('إضافة طفل', 'Add child')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: InputDecoration(labelText: tr('الاسم', 'Name')),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, updateDialog) => AlertDialog(
+          title: Text(
+            existing == null
+                ? tr('إضافة طفل', 'Add child')
+                : tr('تعديل الملف', 'Edit profile'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  onChanged: (value) => name = value,
+                  decoration: InputDecoration(labelText: tr('الاسم', 'Name')),
+                ),
+                TextFormField(
+                  initialValue: age,
+                  onChanged: (value) => age = value,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: tr('العمر', 'Age')),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${tr('أولوية المتابعة', 'Review priority')}: ${importance.round()}%',
+                ),
+                Slider(
+                  value: importance,
+                  min: 0,
+                  max: 100,
+                  divisions: 100,
+                  label: '${importance.round()}%',
+                  onChanged: (value) => updateDialog(() => importance = value),
+                ),
+                Text(
+                  tr(
+                    'اختيار يدوي ولا يمثل مستوى الخطر.',
+                    'A manual priority, not a risk score.',
+                  ),
+                ),
+              ],
             ),
-            TextField(
-              controller: age,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: tr('العمر', 'Age')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('إلغاء', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  await widget.api.call(
+                    existing == null
+                        ? '/children'
+                        : '/children/${existing['id']}',
+                    method: existing == null ? 'POST' : 'PATCH',
+                    token: widget.token,
+                    body: {
+                      'name': name,
+                      'age': int.tryParse(age) ?? 0,
+                      'importance': importance.round(),
+                    },
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  await load();
+                } catch (e) {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx)
+                        .showSnackBar(SnackBar(content: Text(e.toString())));
+                  }
+                }
+              },
+              child: Text(tr('حفظ', 'Save')),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('إلغاء', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await widget.api.call(
-                  '/children',
-                  method: 'POST',
-                  token: widget.token,
-                  body: {'name': name.text, 'age': int.tryParse(age.text) ?? 0},
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                await load();
-              } catch (e) {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx)
-                      .showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              }
-            },
-            child: Text(tr('حفظ', 'Save')),
-          ),
-        ],
       ),
     );
   }
@@ -486,6 +542,50 @@ class _HomeState extends State<Home> {
         },
       ),
     );
+  }
+
+  Future<void> deleteProfile(Map<String, dynamic> child) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('حذف الملف التجريبي؟', 'Delete demo profile?')),
+        content: Text(
+          tr(
+            'سيتم حذف الملف ونشاطه المحلي.',
+            'This removes the profile and its local activity.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('حذف', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.api.call(
+        '/children/${child['id']}',
+        method: 'DELETE',
+        token: widget.token,
+      );
+      await load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('تعذر حذف الملف.', 'Could not delete the profile.'),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> openUsageAlerts() async {
@@ -635,7 +735,7 @@ class _HomeState extends State<Home> {
                           if (page == 0) ...[
                             ParentHomeOverview(
                               arabic: widget.arabic,
-                              children: children,
+                              children: orderedChildren,
                               summary: summary,
                               alertCount: recentAlerts.length,
                               onAdd: add,
@@ -660,7 +760,18 @@ class _HomeState extends State<Home> {
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 12),
-                            for (final c in children)
+                            SwitchListTile(
+                              title: Text(
+                                tr(
+                                  'الترتيب حسب أولوية المتابعة',
+                                  'Sort by review priority',
+                                ),
+                              ),
+                              value: sortPriority,
+                              onChanged: (value) =>
+                                  setState(() => sortPriority = value),
+                            ),
+                            for (final c in orderedChildren)
                               Card(
                                 child: ListTile(
                                   leading: CircleAvatar(
@@ -674,12 +785,40 @@ class _HomeState extends State<Home> {
                                   title: Text('${c['name']}'),
                                   subtitle: Text(
                                     tr(
-                                      '${c['age']} سنة · ملف تجريبي',
-                                      '${c['age']} years · demo profile',
+                                      '${c['age']} سنة · ملف تجريبي · أولوية ${c['importance'] ?? 50}%',
+                                      '${c['age']} years · demo profile · priority ${c['importance'] ?? 50}%',
                                     ),
                                   ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right_rounded,
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: tr(
+                                      'خيارات الملف',
+                                      'Profile options',
+                                    ),
+                                    onSelected: (value) {
+                                      final child = Map<String, dynamic>.from(
+                                        c as Map,
+                                      );
+                                      if (value == 'edit') {
+                                        add(existing: child);
+                                      }
+                                      if (value == 'delete') {
+                                        deleteProfile(child);
+                                      }
+                                    },
+                                    itemBuilder: (context) => [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text(
+                                          tr('تعديل الملف', 'Edit profile'),
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text(
+                                          tr('حذف الملف', 'Delete profile'),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   onTap: () => Navigator.push(
                                     context,
@@ -889,6 +1028,24 @@ class _HomeState extends State<Home> {
                               ),
                               trailing: const Icon(Icons.translate),
                               onTap: widget.onLanguage,
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.security_outlined),
+                              title: Text(tr('الأذونات', 'Permissions')),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PermissionsPage(
+                                    arabic: widget.arabic,
+                                    usageStatus: () async => null,
+                                    notificationStatus:
+                                        nativeNotificationStatus,
+                                    manageUsage: null,
+                                    requestNotifications:
+                                        requestNativeNotificationPermission,
+                                  ),
+                                ),
+                              ),
                             ),
                             ListTile(
                               leading: const Icon(Icons.bar_chart_rounded),

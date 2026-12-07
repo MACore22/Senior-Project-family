@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -11,6 +12,17 @@ import '../domain/usage_repository.dart';
 import '../domain/usage_change_indicator.dart';
 import 'sqlite_account_repository.dart';
 import 'sqlite_usage_repository.dart';
+
+String _profileUuid() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes
+      .map((value) => value.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
 
 class LocalApi extends Api {
   LocalApi(this.accounts, this.profiles, this.usage);
@@ -237,10 +249,34 @@ class LocalApi extends Api {
     );
     final profiles = await openDatabase(
       '$dir/firasah_profiles.db',
-      version: 1,
-      onCreate: (db, _) => db.execute(
-        'CREATE TABLE profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, name TEXT NOT NULL, age INTEGER NOT NULL, preferences TEXT NOT NULL)',
-      ),
+      version: 2,
+      onCreate: (db, _) async {
+        await db.execute(
+          'CREATE TABLE profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, name TEXT NOT NULL, age INTEGER NOT NULL, preferences TEXT NOT NULL, profile_uuid TEXT NOT NULL, importance INTEGER NOT NULL DEFAULT 50 CHECK(importance BETWEEN 0 AND 100))',
+        );
+        await db.execute(
+          'CREATE UNIQUE INDEX profiles_uuid ON profiles(profile_uuid)',
+        );
+      },
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE profiles ADD COLUMN profile_uuid TEXT');
+          await db.execute(
+            'ALTER TABLE profiles ADD COLUMN importance INTEGER NOT NULL DEFAULT 50 CHECK(importance BETWEEN 0 AND 100)',
+          );
+          for (final row in await db.query('profiles', columns: ['id'])) {
+            await db.update(
+              'profiles',
+              {'profile_uuid': _profileUuid()},
+              where: 'id=?',
+              whereArgs: [row['id']],
+            );
+          }
+          await db.execute(
+            'CREATE UNIQUE INDEX profiles_uuid ON profiles(profile_uuid)',
+          );
+        }
+      },
     );
     await profiles.execute(
       'CREATE TABLE IF NOT EXISTS usage_rules (owner TEXT PRIMARY KEY, medium REAL NOT NULL, high REAL NOT NULL, baseline INTEGER NOT NULL)',
@@ -283,8 +319,13 @@ class LocalApi extends Api {
     String name,
     int age, {
     bool seed = false,
+    int importance = 50,
   }) async {
-    if (name.trim().isEmpty || age < 1 || age > 17) {
+    if (name.trim().isEmpty ||
+        age < 1 ||
+        age > 17 ||
+        importance < 0 ||
+        importance > 100) {
       throw ArgumentError('Enter a name and age 1–17');
     }
     final id = await profiles.insert('profiles', {
@@ -292,6 +333,8 @@ class LocalApi extends Api {
       'name': name.trim(),
       'age': age,
       'preferences': '{}',
+      'profile_uuid': _profileUuid(),
+      'importance': importance,
     });
     if (seed) {
       await usage.upsertAll(demoUsageFor('$owner:$id', DateTime.now()));
@@ -375,6 +418,62 @@ class LocalApi extends Api {
         current.id,
         values['name'] as String,
         values['age'] as int,
+        importance: (values['importance'] ?? 50) as int,
+      );
+      return {};
+    }
+    final profileMatch = RegExp(r'^/children/(\d+)$').firstMatch(path);
+    if (profileMatch != null && method == 'DELETE') {
+      final id = int.parse(profileMatch.group(1)!);
+      final existing = await profiles.query(
+        'profiles',
+        where: 'id=? AND owner=?',
+        whereArgs: [id, current.id],
+      );
+      if (existing.isEmpty) throw StateError('Profile not found');
+      for (final source in UsageSource.values) {
+        await usage.deleteForOwner('${current.id}:$id', source);
+      }
+      await profiles.transaction((txn) async {
+        await txn.delete(
+          'usage_alerts',
+          where: 'owner=? AND child_id=?',
+          whereArgs: [current.id, id],
+        );
+        await txn.delete(
+          'profiles',
+          where: 'id=? AND owner=?',
+          whereArgs: [id, current.id],
+        );
+      });
+      return {};
+    }
+    if (profileMatch != null && method == 'PATCH') {
+      final id = int.parse(profileMatch.group(1)!);
+      final existing = await profiles.query(
+        'profiles',
+        where: 'id=? AND owner=?',
+        whereArgs: [id, current.id],
+      );
+      if (existing.isEmpty) throw StateError('Profile not found');
+      final name = values['name'] ?? existing.first['name'];
+      final age = values['age'] ?? existing.first['age'];
+      final importance = values['importance'] ?? existing.first['importance'];
+      if (name is! String ||
+          name.trim().isEmpty ||
+          age is! int ||
+          age < 1 ||
+          age > 17 ||
+          importance is! int ||
+          importance < 0 ||
+          importance > 100) {
+        throw ArgumentError('Invalid profile');
+      }
+      await profiles.update(
+        'profiles',
+        {'name': name.trim(), 'age': age, 'importance': importance},
+        where: 'id=? AND owner=?',
+        whereArgs: [id, current.id],
       );
       return {};
     }

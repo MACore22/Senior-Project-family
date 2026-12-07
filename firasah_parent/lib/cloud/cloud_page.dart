@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -15,8 +16,10 @@ import 'remove_test_device_button.dart';
 import 'delete_cloud_account_button.dart';
 import 'synthetic_analysis_card.dart';
 import 'synthetic_notifications.dart';
-import 'synthetic_push_service.dart';
+import 'notification_store.dart';
+import 'parent_notifications.dart';
 import 'synthetic_benchmark.dart';
+import 'connected_family_profiles.dart';
 
 class CloudPage extends StatefulWidget {
   const CloudPage({super.key, required this.role, required this.arabic});
@@ -26,13 +29,8 @@ class CloudPage extends StatefulWidget {
   State<CloudPage> createState() => _CloudPageState();
 }
 
-class _CloudPageState extends State<CloudPage> {
+class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
   late final CloudClient client = CloudClient(widget.role);
-  final FirebasePushGateway pushGateway = FirebasePushGateway();
-  late final SyntheticPushService push = SyntheticPushService(
-    pushGateway,
-    (path, method, body) => client.call(path, method: method, body: body),
-  );
   FixtureQueue? queue;
   final url = TextEditingController(text: 'http://10.0.2.2:8000');
   final email = TextEditingController();
@@ -58,12 +56,13 @@ class _CloudPageState extends State<CloudPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!hisnPublicBeta) initialize();
   }
 
   @override
   void dispose() {
-    unawaited(pushGateway.stopListening());
+    WidgetsBinding.instance.removeObserver(this);
     url.dispose();
     email.dispose();
     password.dispose();
@@ -71,6 +70,25 @@ class _CloudPageState extends State<CloudPage> {
     code.dispose();
     queue?.db.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshParentNotices();
+  }
+
+  void _refreshParentNotices() {
+    if (Platform.isAndroid &&
+        !hisnPublicBeta &&
+        widget.role == 'parent' &&
+        client.userId != null) {
+      unawaited(
+        runParentNotificationWorker({
+          'owner': client.userId!,
+          'arabic': widget.arabic,
+        }),
+      );
+    }
   }
 
   Future<void> initialize() async {
@@ -82,6 +100,7 @@ class _CloudPageState extends State<CloudPage> {
         await restoreDevice();
         await restoreInvitation();
         await refreshView();
+        _refreshParentNotices();
       }
     } catch (_) {
       message = tr(
@@ -174,6 +193,70 @@ class _CloudPageState extends State<CloudPage> {
     }
   }
 
+  Future<dynamic> notificationRequest(
+    String path,
+    String method,
+    Object? body,
+  ) async {
+    final owner = client.userId;
+    if (owner == null) throw const CloudFailure('Sign in first.');
+    if (path == '/api/v1/notifications' && method == 'GET') {
+      final store = await NotificationStore.open();
+      try {
+        try {
+          final preference = await client.call(
+            '/api/v1/notifications/preferences',
+          ) as Map<String, dynamic>;
+          await synchronizeParentNotifications(
+            client,
+            store,
+            display: preference['enabled'] == true,
+            arabic: widget.arabic,
+          );
+        } catch (_) {
+          /* offline cache remains available */
+        }
+        return (await store.list(owner))
+            .map(
+              (row) => <String, dynamic>{
+                ...row,
+                'read': row['read'] == 1,
+                'synthetic': true,
+              },
+            )
+            .toList();
+      } finally {
+        await store.db.close();
+      }
+    }
+    final match = RegExp(r'^/api/v1/notifications/([^/]+)/read$')
+        .firstMatch(path);
+    if (method == 'POST' && match != null) {
+      final store = await NotificationStore.open();
+      try {
+        final id = match.group(1)!;
+        await store.markRead(owner, id);
+        try {
+          await client.call(path, method: method);
+          await store.acknowledgeRead(owner, id);
+        } catch (_) {
+          /* retry on next sync */
+        }
+        return {'read': true};
+      } finally {
+        await store.db.close();
+      }
+    }
+    return client.call(path, method: method, body: body);
+  }
+
+  Future<void> enableLocalNotices(void Function() refresh) async {
+    if (!await requestNativeNotificationPermission()) {
+      throw StateError('Notification permission denied');
+    }
+    await scheduleParentNotifications(client.userId!, arabic: widget.arabic);
+  }
+
   Future<void> signIn(bool register) async {
     await client.login(
       url.text,
@@ -187,6 +270,7 @@ class _CloudPageState extends State<CloudPage> {
     await restoreDevice();
     await restoreInvitation();
     await refreshView();
+    _refreshParentNotices();
   }
 
   Future<void> newInvitation() async {
@@ -368,6 +452,16 @@ class _CloudPageState extends State<CloudPage> {
       await cancelSyntheticSync();
       if (client.userId != null && deviceId != null) {
         await queue?.clearDevice(client.userId!, deviceId!);
+      }
+    } else {
+      await cancelParentNotifications();
+      if (client.userId != null) {
+        final store = await NotificationStore.open();
+        try {
+          await store.deleteOwner(client.userId!);
+        } finally {
+          await store.db.close();
+        }
       }
     }
     await client.clearDevice();
@@ -623,9 +717,9 @@ class _CloudPageState extends State<CloudPage> {
                                       await cancelSyntheticSync();
                                     } else {
                                       try {
-                                        await push.disable();
+                                        await cancelParentNotifications();
                                       } catch (_) {
-                                        await pushGateway.disable();
+                                        /* session is still cleared below */
                                       }
                                     }
                                     await client.logout();
@@ -643,6 +737,11 @@ class _CloudPageState extends State<CloudPage> {
                         ],
                       ),
                       if (widget.role == 'parent') ...[
+                        ConnectedFamilyProfiles(
+                          arabic: widget.arabic,
+                          request: (path, method, body) =>
+                              client.call(path, method: method, body: body),
+                        ),
                         SyntheticBenchmark(
                           arabic: widget.arabic,
                           load: () async => await client.call(
@@ -651,10 +750,9 @@ class _CloudPageState extends State<CloudPage> {
                         ),
                         SyntheticNotifications(
                           arabic: widget.arabic,
-                          enablePush: push.enable,
-                          disablePush: push.disable,
-                          request: (path, method, body) =>
-                              client.call(path, method: method, body: body),
+                          enablePush: enableLocalNotices,
+                          disablePush: cancelParentNotifications,
+                          request: notificationRequest,
                           openReport: (relationshipId) => showDialog<void>(
                             context: context,
                             builder: (context) => AlertDialog(
@@ -888,8 +986,9 @@ class _CloudPageState extends State<CloudPage> {
                           FutureBuilder<List<Map<String, Object?>>>(
                             future: queue!.counts(client.userId!, deviceId!),
                             builder: (context, snapshot) {
-                              if (!snapshot.hasData)
+                              if (!snapshot.hasData) {
                                 return const SizedBox.shrink();
+                              }
                               final counts = {
                                 for (final row in snapshot.data!)
                                   row['status'] as String: row['count'] as int,

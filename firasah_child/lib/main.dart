@@ -16,6 +16,8 @@ import 'services/offline_assistant.dart';
 import 'services/child_monitoring.dart';
 
 import 'package:firasah_parent/cloud/cloud_page.dart';
+import 'package:firasah_parent/cloud/parent_notifications.dart';
+import 'package:firasah_parent/presentation/permissions_page.dart';
 
 void main() => runApp(const ChildApp());
 
@@ -638,6 +640,24 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
             setState(() => user = null);
           }
         },
+      ),
+      ListTile(
+        title: Text(tr('الأذونات', 'Permissions')),
+        leading: const Icon(Icons.security_outlined),
+        onTap: () => Navigator.of(contentContext).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PermissionsPage(
+              arabic: arabic,
+              usageStatus: () async {
+                final status = await monitoring!.status(user!.id);
+                return status.available ? status.access : null;
+              },
+              notificationStatus: nativeNotificationStatus,
+              manageUsage: () => openUsageAccess(contentContext),
+              requestNotifications: requestNativeNotificationPermission,
+            ),
+          ),
+        ),
       ),
     ],
   );

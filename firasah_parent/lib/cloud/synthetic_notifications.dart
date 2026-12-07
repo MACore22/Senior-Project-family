@@ -45,15 +45,20 @@ class _SyntheticNotificationsState extends State<SyntheticNotifications> {
         'GET',
         null,
       ) as List<dynamic>;
-      final preference = await widget.request(
-        '/api/v1/notifications/preferences',
-        'GET',
-        null,
-      ) as Map<String, dynamic>;
+      Map<String, dynamic>? preference;
+      try {
+        preference = await widget.request(
+          '/api/v1/notifications/preferences',
+          'GET',
+          null,
+        ) as Map<String, dynamic>;
+      } catch (_) {
+        /* show cached history while offline */
+      }
       if (!mounted) return;
       setState(() {
         rows = result;
-        pushEnabled = preference['enabled'] == true;
+        if (preference != null) pushEnabled = preference['enabled'] == true;
         failed = false;
         loading = false;
       });
@@ -106,15 +111,15 @@ class _SyntheticNotificationsState extends State<SyntheticNotifications> {
             Text(tr('$unread غير مقروء', '$unread unread')),
             Text(
               tr(
-                'الإشعارات الخارجية تتطلب إعداد Firebase.',
-                'Push notifications require Firebase configuration.',
+                'يتم فحص التحديثات دورياً وقد تتأخر بسبب إعدادات الجهاز.',
+                'Updates are checked periodically and may be delayed by Android.',
               ),
             ),
             SwitchListTile(
               title: Text(
                 tr(
                   'السماح بالإشعارات التجريبية',
-                  'Allow fictional push notifications',
+                  'Allow fictional local notifications',
                 ),
               ),
               value: pushEnabled,

@@ -8,6 +8,7 @@ import 'package:workmanager/workmanager.dart';
 import 'cloud_client.dart';
 import 'fixture_queue.dart';
 import 'fixture_sync.dart';
+import 'parent_notifications.dart';
 
 const _periodicName = 'hisn_synthetic_periodic';
 const _oneOffName = 'hisn_synthetic_pending';
@@ -18,6 +19,9 @@ void syntheticCallbackDispatcher() {
   Workmanager().executeTask((task, input) async {
     WidgetsFlutterBinding.ensureInitialized();
     DartPluginRegistrant.ensureInitialized();
+    if (task == parentNotificationTask) {
+      return runParentNotificationWorker(input);
+    }
     if (task != _taskName) return true;
     return runSyntheticBackground();
   });

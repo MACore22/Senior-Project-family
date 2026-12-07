@@ -95,6 +95,12 @@ class ParentHomeOverview extends StatelessWidget {
                               ),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
+                            Text(
+                              tr(
+                                'أولوية المتابعة: ${child['importance'] ?? 50}%',
+                                'Review priority: ${child['importance'] ?? 50}%',
+                              ),
+                            ),
                           ],
                         ),
                       ),
