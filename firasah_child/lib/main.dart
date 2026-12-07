@@ -51,14 +51,10 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
   OfflineAssistant? assistant;
   MonitoringStatus? monitoringStatus;
   late bool arabic;
-  bool dark = false, loading = true, register = false;
+  bool dark = false, loading = true;
   int page = 0;
   String? error;
-  final name = TextEditingController(),
-      age = TextEditingController(),
-      email = TextEditingController(),
-      password = TextEditingController(),
-      confirmation = TextEditingController();
+  final email = TextEditingController(), password = TextEditingController();
   String tr(String ar, String en) => arabic ? ar : en;
   @override
   void initState() {
@@ -249,24 +245,10 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
       error = null;
     });
     try {
-      LocalAccount? result;
-      if (register) {
-        if (password.text != confirmation.text) {
-          throw StateError('Passwords do not match');
-        }
-        result = await accounts!.register(
-          displayName: name.text,
-          identifier: email.text,
-          password: password.text,
-          role: AccountRole.child,
-          age: int.tryParse(age.text),
-        );
-      } else {
-        result = await accounts!.signIn(
-          identifier: email.text,
-          password: password.text,
-        );
-      }
+      final result = await accounts!.signIn(
+        identifier: email.text,
+        password: password.text,
+      );
       if (result == null || result.role != AccountRole.child) {
         await accounts!.signOut();
         throw StateError('Invalid child credentials');
@@ -296,11 +278,8 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    name.dispose();
-    age.dispose();
     email.dispose();
     password.dispose();
-    confirmation.dispose();
     super.dispose();
   }
 
@@ -374,19 +353,6 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
-                if (register) ...[
-                  TextField(
-                    controller: name,
-                    decoration: InputDecoration(
-                      labelText: tr('الاسم', 'Display name'),
-                    ),
-                  ),
-                  TextField(
-                    controller: age,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(labelText: tr('العمر', 'Age')),
-                  ),
-                ],
                 TextField(
                   controller: email,
                   decoration: InputDecoration(
@@ -400,14 +366,6 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
                     labelText: tr('كلمة المرور', 'Password'),
                   ),
                 ),
-                if (register)
-                  TextField(
-                    controller: confirmation,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: tr('تأكيد كلمة المرور', 'Confirm password'),
-                    ),
-                  ),
                 if (error != null)
                   Text(
                     error!,
@@ -418,22 +376,7 @@ class _ChildAppState extends State<ChildApp> with WidgetsBindingObserver {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: submit,
-                  child: Text(
-                    register
-                        ? tr('إنشاء حساب', 'Create account')
-                        : tr('تسجيل الدخول', 'Sign in'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() {
-                    register = !register;
-                    error = null;
-                  }),
-                  child: Text(
-                    register
-                        ? tr('لدي حساب', 'I have an account')
-                        : tr('إنشاء حساب', 'Create account'),
-                  ),
+                  child: Text(tr('تسجيل الدخول', 'Sign in')),
                 ),
                 if (!hisnPublicBeta)
                   Builder(

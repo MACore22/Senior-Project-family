@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -19,6 +20,7 @@ import 'presentation/local_report_view.dart';
 import 'presentation/permissions_page.dart';
 import 'cloud/cloud_page.dart';
 import 'cloud/parent_notifications.dart';
+import 'cloud/cloud_client.dart';
 
 void main() => runApp(const Firasah());
 
@@ -28,23 +30,27 @@ class Firasah extends StatefulWidget {
     this.localApi,
     this.onExit,
     this.initialArabic = true,
+    this.refreshNotifications,
   });
   final LocalApi? localApi;
   final Future<void> Function()? onExit;
   final bool initialArabic;
+  final Future<void> Function(bool arabic)? refreshNotifications;
   @override
   State<Firasah> createState() => _FirasahState();
 }
 
-class _FirasahState extends State<Firasah> {
+class _FirasahState extends State<Firasah> with WidgetsBindingObserver {
   late bool arabic;
   bool dark = false;
   String? token;
   LocalApi? api;
   bool initializing = true;
+  bool refreshingNotifications = false;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     arabic = widget.initialArabic;
     initialize();
   }
@@ -58,6 +64,43 @@ class _FirasahState extends State<Firasah> {
       token = session?.role == AccountRole.parent ? session?.id : null;
       initializing = false;
     });
+    if (token != null) unawaited(refreshParentNotifications());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && token != null) {
+      unawaited(refreshParentNotifications());
+    }
+  }
+
+  Future<void> refreshParentNotifications() async {
+    if (refreshingNotifications) return;
+    refreshingNotifications = true;
+    try {
+      if (widget.refreshNotifications != null) {
+        await widget.refreshNotifications!(arabic);
+      } else if (Platform.isAndroid && !hisnPublicBeta) {
+        final client = CloudClient('parent');
+        await client.restore();
+        if (client.userId != null && client.access != null) {
+          await runParentNotificationWorker({
+            'owner': client.userId!,
+            'arabic': arabic,
+          });
+        }
+      }
+    } catch (_) {
+      // Offline use is unaffected; scheduled work can retry later.
+    } finally {
+      refreshingNotifications = false;
+    }
   }
 
   String tr(String ar, String en) => arabic ? ar : en;
@@ -101,7 +144,10 @@ class _FirasahState extends State<Firasah> {
                 Login(
                   api: api!,
                   arabic: arabic,
-                  onLogin: (t) => setState(() => token = t),
+                  onLogin: (t) {
+                    setState(() => token = t);
+                    unawaited(refreshParentNotifications());
+                  },
                   onLanguage: () => setState(() => arabic = !arabic),
                 ),
               ],

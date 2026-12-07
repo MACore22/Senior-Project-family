@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:firasah_child/main.dart';
+import 'package:firasah_parent/data/sqlite_account_repository.dart';
+import 'package:firasah_parent/domain/account_repository.dart';
 
 class BlockNetwork extends HttpOverrides {
   @override
@@ -209,24 +211,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
-  testWidgets('registers a local child through the UI', (tester) async {
+  testWidgets('existing local child accounts remain accessible', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('child-registration-');
+      final repo = SqliteAccountRepository(
+        await SqliteAccountRepository.open('${dir.path}/child_accounts.db'),
+        iterations: 1000,
+      );
+      await repo.register(
+        displayName: 'Mira',
+        identifier: 'mira',
+        password: 'password123',
+        role: AccountRole.child,
+        age: 11,
+      );
+      await repo.signOut();
+      await repo.db.close();
       await tester.pumpWidget(ChildApp(directory: dir.path, iterations: 1000));
       await waitFor(tester, find.text('English'));
       await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create account'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(0), 'Mira');
-      await tester.enterText(find.byType(TextField).at(1), '11');
-      await tester.enterText(find.byType(TextField).at(2), 'mira');
-      await tester.enterText(find.byType(TextField).at(3), 'password123');
-      await tester.enterText(find.byType(TextField).at(4), 'password123');
-      await tester.ensureVisible(
-        find.widgetWithText(FilledButton, 'Create account'),
-      );
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.enterText(find.byType(TextField).at(0), 'mira');
+      await tester.enterText(find.byType(TextField).at(1), 'password123');
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await waitFor(tester, find.text('Hello Mira'));
       await tester.tap(
         find.descendant(
