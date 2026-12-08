@@ -47,6 +47,7 @@ class _FirasahState extends State<Firasah> with WidgetsBindingObserver {
   LocalApi? api;
   bool initializing = true;
   bool refreshingNotifications = false;
+  final navigatorKey = GlobalKey<NavigatorState>();
   @override
   void initState() {
     super.initState();
@@ -64,13 +65,59 @@ class _FirasahState extends State<Firasah> with WidgetsBindingObserver {
       token = session?.role == AccountRole.parent ? session?.id : null;
       initializing = false;
     });
-    if (token != null) unawaited(refreshParentNotifications());
+    if (token != null) {
+      unawaited(refreshParentNotifications());
+      unawaited(startNotificationListening());
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    stopListeningForParentNotificationTaps();
     super.dispose();
+  }
+
+  void openNotification(NotificationTarget target) {
+    unawaited(_openNotification(target));
+  }
+
+  Future<void> startNotificationListening() async {
+    try {
+      await listenForParentNotificationTaps(openNotification);
+    } catch (_) {
+      // Notification plugin failures must not block local sign-in.
+    }
+  }
+
+  Future<void> _openNotification(NotificationTarget target) async {
+    if (token == null || !mounted) return;
+    try {
+      final client = CloudClient('parent');
+      await client.restore();
+      if (!mounted ||
+          token == null ||
+          client.userId != target.owner ||
+          client.access == null)
+        return;
+      if (navigatorKey.currentState == null) {
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted || token == null) return;
+      final navigator = navigatorKey.currentState;
+      if (navigator == null) return;
+      await navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => CloudPage(
+            role: 'parent',
+            arabic: arabic,
+            notificationTarget: target,
+          ),
+        ),
+      );
+    } catch (_) {
+      // Taps must never bypass account authentication or interrupt offline use.
+    }
   }
 
   @override
@@ -106,6 +153,7 @@ class _FirasahState extends State<Firasah> with WidgetsBindingObserver {
   String tr(String ar, String en) => arabic ? ar : en;
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: navigatorKey,
     debugShowCheckedModeBanner: false,
     title: 'Hisn',
     themeMode: dark ? ThemeMode.dark : ThemeMode.light,
@@ -147,6 +195,7 @@ class _FirasahState extends State<Firasah> with WidgetsBindingObserver {
                   onLogin: (t) {
                     setState(() => token = t);
                     unawaited(refreshParentNotifications());
+                    unawaited(startNotificationListening());
                   },
                   onLanguage: () => setState(() => arabic = !arabic),
                 ),
@@ -165,6 +214,7 @@ class _FirasahState extends State<Firasah> with WidgetsBindingObserver {
     onTheme: () => setState(() => dark = !dark),
     onLanguage: () => setState(() => arabic = !arabic),
     onLogout: () async {
+      stopListeningForParentNotificationTaps();
       try {
         await cancelParentNotifications();
       } catch (_) {

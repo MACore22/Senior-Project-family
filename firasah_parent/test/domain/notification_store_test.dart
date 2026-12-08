@@ -9,6 +9,32 @@ void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
   test(
+    'simultaneous refreshes share a connection and deduplicate records',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'hisn-notice-concurrent-',
+      );
+      final path = '${dir.path}/test.db';
+      final first = await NotificationStore.openAt(path);
+      final second = await NotificationStore.openAt(path);
+      expect(identical(first.db, second.db), isTrue);
+      final row = {
+        'id': 'n1',
+        'relationship_id': 'r1',
+        'created_at': 1,
+        'read': false,
+        'synthetic': true,
+      };
+      await Future.wait([
+        first.merge('parent', [row]),
+        second.merge('parent', [row]),
+      ]);
+      expect(await first.list('parent'), hasLength(1));
+      await first.db.close();
+      await dir.delete(recursive: true);
+    },
+  );
+  test(
     'history persists, deduplicates and isolates pending read state by account',
     () async {
       final dir = await Directory.systemTemp.createTemp('hisn-notifications-');

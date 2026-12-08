@@ -22,9 +22,15 @@ import 'synthetic_benchmark.dart';
 import 'connected_family_profiles.dart';
 
 class CloudPage extends StatefulWidget {
-  const CloudPage({super.key, required this.role, required this.arabic});
+  const CloudPage({
+    super.key,
+    required this.role,
+    required this.arabic,
+    this.notificationTarget,
+  });
   final String role;
   final bool arabic;
+  final NotificationTarget? notificationTarget;
   @override
   State<CloudPage> createState() => _CloudPageState();
 }
@@ -101,6 +107,7 @@ class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
         await restoreInvitation();
         await refreshView();
         _refreshParentNotices();
+        await openNotificationTarget();
       }
     } catch (_) {
       message = tr(
@@ -109,6 +116,61 @@ class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
       );
     }
     if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> openNotificationTarget() async {
+    final target = widget.notificationTarget;
+    if (target == null ||
+        widget.role != 'parent' ||
+        client.userId != target.owner ||
+        !relationships.any(
+          (r) => r is Map && r['relationship_id'] == target.relationship,
+        ))
+      return;
+    final store = await NotificationStore.open();
+    try {
+      final rows = await store.list(target.owner);
+      if (!notificationTargetAllowed(
+        target,
+        client.userId,
+        relationships,
+        rows,
+      ))
+        return;
+    } finally {
+      await store.release();
+    }
+    await notificationRequest(
+      '/api/v1/notifications/${target.notice}/read',
+      'POST',
+      null,
+    );
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showReport(target.relationship);
+    });
+  }
+
+  void showReport(String relationshipId) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: SingleChildScrollView(
+          child: SyntheticAnalysisCard(
+            arabic: widget.arabic,
+            load: () async => await client.call(
+              '/api/v1/family/children/$relationshipId/analysis',
+            ) as Map<String, dynamic>,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('إغلاق', 'Close')),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> restoreDevice() async {
@@ -226,7 +288,7 @@ class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
             )
             .toList();
       } finally {
-        await store.db.close();
+        await store.release();
       }
     }
     final match = RegExp(r'^/api/v1/notifications/([^/]+)/read$')
@@ -244,7 +306,7 @@ class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
         }
         return {'read': true};
       } finally {
-        await store.db.close();
+        await store.release();
       }
     }
     return client.call(path, method: method, body: body);
@@ -460,7 +522,7 @@ class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
         try {
           await store.deleteOwner(client.userId!);
         } finally {
-          await store.db.close();
+          await store.release();
         }
       }
     }
@@ -753,25 +815,7 @@ class _CloudPageState extends State<CloudPage> with WidgetsBindingObserver {
                           enablePush: enableLocalNotices,
                           disablePush: cancelParentNotifications,
                           request: notificationRequest,
-                          openReport: (relationshipId) => showDialog<void>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              content: SingleChildScrollView(
-                                child: SyntheticAnalysisCard(
-                                  arabic: widget.arabic,
-                                  load: () async => await client.call(
-                                    '/api/v1/family/children/$relationshipId/analysis',
-                                  ) as Map<String, dynamic>,
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: Text(tr('إغلاق', 'Close')),
-                                ),
-                              ],
-                            ),
-                          ),
+                          openReport: showReport,
                         ),
                         FilledButton(
                           onPressed: busy ? null : () => action(newInvitation),

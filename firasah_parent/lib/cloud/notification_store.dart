@@ -16,12 +16,18 @@ class NotificationStore {
         await openDatabase(
           path,
           version: 1,
-          singleInstance: false,
+          // Foreground screens and the worker can refresh simultaneously.
+          // Share sqflite's connection rather than opening competing handles.
+          singleInstance: true,
           onCreate: (db, _) => db.execute(
             'CREATE TABLE notices (owner TEXT NOT NULL, id TEXT NOT NULL, relationship_id TEXT NOT NULL, created_at INTEGER NOT NULL, read INTEGER NOT NULL, pending_read INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner,id))',
           ),
         ),
       );
+
+  /// The shared cache connection stays open until its engine shuts down.
+  /// Closing it per request can invalidate another in-flight refresh.
+  Future<void> release() async {}
 
   Future<List<Map<String, dynamic>>> merge(
     String owner,

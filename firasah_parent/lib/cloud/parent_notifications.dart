@@ -12,6 +12,95 @@ import 'synthetic_background.dart';
 const parentNotificationTask = 'hisn_parent_notification_poll';
 const _periodicName = 'hisn_parent_notifications_periodic';
 
+class NotificationTarget {
+  const NotificationTarget(this.owner, this.notice, this.relationship);
+  final String owner, notice, relationship;
+}
+
+bool notificationTargetAllowed(
+  NotificationTarget target,
+  String? owner,
+  List<dynamic> relationships,
+  List<Map<String, Object?>> notices,
+) =>
+    target.owner == owner &&
+    relationships.any(
+      (r) => r is Map && r['relationship_id'] == target.relationship,
+    ) &&
+    notices.any(
+      (r) =>
+          r['id'] == target.notice &&
+          r['relationship_id'] == target.relationship,
+    );
+
+String encodeNotificationTarget(
+  String owner,
+  String notice,
+  String relationship,
+) => jsonEncode({
+  'owner': owner,
+  'notice': notice,
+  'relationship': relationship,
+});
+
+NotificationTarget? parseNotificationTarget(String? payload) {
+  if (payload == null || payload.length > 512) return null;
+  try {
+    final value = jsonDecode(payload);
+    final uuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    );
+    if (value is! Map ||
+        value['owner'] is! String ||
+        value['notice'] is! String ||
+        value['relationship'] is! String ||
+        !uuid.hasMatch(value['owner']) ||
+        !uuid.hasMatch(value['notice']) ||
+        !uuid.hasMatch(value['relationship']))
+      return null;
+    return NotificationTarget(
+      value['owner'],
+      value['notice'],
+      value['relationship'],
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+void Function(NotificationTarget)? _onTarget;
+
+Future<FlutterLocalNotificationsPlugin> _notificationPlugin() async {
+  final plugin = FlutterLocalNotificationsPlugin();
+  await plugin.initialize(
+    settings: const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    ),
+    onDidReceiveNotificationResponse: (response) {
+      final target = parseNotificationTarget(response.payload);
+      if (target != null) _onTarget?.call(target);
+    },
+  );
+  return plugin;
+}
+
+Future<void> listenForParentNotificationTaps(
+  void Function(NotificationTarget) handler,
+) async {
+  if (!Platform.isAndroid || hisnPublicBeta) return;
+  _onTarget = handler;
+  final plugin = await _notificationPlugin();
+  final launch = await plugin.getNotificationAppLaunchDetails();
+  if (launch?.didNotificationLaunchApp == true) {
+    final target = parseNotificationTarget(
+      launch?.notificationResponse?.payload,
+    );
+    if (target != null) handler(target);
+  }
+}
+
+void stopListeningForParentNotificationTaps() => _onTarget = null;
+
 int _noticeId(String owner, String id) {
   final bytes = sha256.convert(utf8.encode('$owner:$id')).bytes;
   return ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) &
@@ -49,18 +138,13 @@ Future<void> cancelParentNotifications() async {
       await plugin.cancel(id: _noticeId(client.userId!, row['id'] as String));
     }
   } finally {
-    await store.db.close();
+    await store.release();
   }
 }
 
 Future<bool> requestNativeNotificationPermission() async {
   if (!Platform.isAndroid || hisnPublicBeta) return false;
-  final plugin = FlutterLocalNotificationsPlugin();
-  await plugin.initialize(
-    settings: const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-    ),
-  );
+  final plugin = await _notificationPlugin();
   return await plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
@@ -107,12 +191,7 @@ Future<List<Map<String, Object?>>> synchronizeParentNotifications(
     if (current.userId != owner || current.access == null) {
       return await store.list(owner);
     }
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      ),
-    );
+    final plugin = await _notificationPlugin();
     for (final row in inserted.where((item) => item['read'] == 0)) {
       final id = _noticeId(owner, row['id'] as String);
       await plugin.show(
@@ -130,7 +209,11 @@ Future<List<Map<String, Object?>>> synchronizeParentNotifications(
             priority: Priority.defaultPriority,
           ),
         ),
-        payload: row['relationship_id'] as String,
+        payload: encodeNotificationTarget(
+          owner,
+          row['id'] as String,
+          row['relationship_id'] as String,
+        ),
       );
     }
   }
@@ -172,6 +255,6 @@ Future<bool> runParentNotificationWorker(Map<String, dynamic>? input) async {
   } catch (_) {
     return false;
   } finally {
-    await store?.db.close();
+    await store?.release();
   }
 }
